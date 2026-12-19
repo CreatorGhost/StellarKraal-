@@ -6,6 +6,8 @@
 #
 # Usage:
 #   restore-db.sh <s3-dump-uri> [target-database-url]
+#   restore-db.sh --s3-bucket <bucket> --s3-key <key> [--target-db <name|url>]
+#   restore-db.sh --s3-uri <s3-dump-uri> [--target-db <name|url>]
 #
 # Arguments:
 #   <s3-dump-uri>          S3 URI of the dump, e.g. s3://my-bucket/backups/db.dump
@@ -38,6 +40,8 @@ SCRIPT_NAME="$(basename "$0")"
 usage() {
   cat <<EOF
 Usage: ${SCRIPT_NAME} <s3-dump-uri> [target-database-url]
+       ${SCRIPT_NAME} --s3-bucket <bucket> --s3-key <key> [--target-db <name|url>]
+       ${SCRIPT_NAME} --s3-uri <s3-dump-uri> [--target-db <name|url>]
 
 Restore a PostgreSQL dump from S3 to a target database.
 
@@ -47,6 +51,18 @@ Arguments:
                          with pg_restore; plain SQL dumps (.sql) with psql.
   [target-database-url]  PostgreSQL connection URL to restore into.
                          Defaults to the DATABASE_URL environment variable.
+
+Options:
+  --s3-uri <uri>         Same as the positional <s3-dump-uri>.
+  --s3-bucket <bucket>   S3 bucket holding the dump (use with --s3-key).
+  --s3-key <key>         Object key of the dump inside --s3-bucket.
+  --target-db <db>       Target database: a postgres:// URL, or a bare database
+                         name combined with PGHOST/PGPORT/PGUSER/PGPASSWORD.
+  --target-host <host>   Sets PGHOST for a bare --target-db name.
+  --target-port <port>   Sets PGPORT for a bare --target-db name.
+  --target-user <user>   Sets PGUSER for a bare --target-db name.
+                         The password is never accepted as an option: use
+                         PGPASSWORD or a .pgpass file.
 
 Environment:
   DATABASE_URL           Target PostgreSQL connection URL (if not passed as arg).
@@ -58,6 +74,7 @@ Environment:
 Examples:
   ${SCRIPT_NAME} s3://my-bucket/backups/prod-2024-01-01.dump
   ${SCRIPT_NAME} s3://my-bucket/backups/prod-2024-01-01.sql postgres://user:pass@host:5432/db
+  ${SCRIPT_NAME} --s3-bucket my-bucket --s3-key backups/latest.dump --target-db restore_test
 
 Exit codes:
   0 success, 1 usage error, 2 missing tooling, 3 download failure,
@@ -77,23 +94,107 @@ die() {
 }
 
 # --- Argument parsing -------------------------------------------------------
+#
+# Two calling conventions are supported:
+#   1. Positional (original):  restore-db.sh <s3-dump-uri> [target-database-url]
+#   2. Flags (used by CI):     restore-db.sh --s3-bucket B --s3-key K [--target-db DB]
+#                              restore-db.sh --s3-uri s3://B/K [--target-db DB]
+#
+# --target-db accepts either a full postgres:// URL or a bare database name.
+# A bare name is passed to libpq as "dbname=<name>", so connection details come
+# from the standard PG* environment variables (PGHOST, PGPORT, PGUSER, PGPASSWORD).
 
-if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
-  usage
-  exit 0
+S3_URI=""
+S3_BUCKET=""
+S3_KEY=""
+TARGET_DB=""
+POSITIONAL=()
+
+require_value() {
+  if [[ $# -lt 2 || -z "${2:-}" || "${2:-}" == --* ]]; then
+    usage >&2
+    die 1 "option $1 requires a value"
+  fi
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    --s3-uri)
+      require_value "$@"; S3_URI="$2"; shift 2 ;;
+    --s3-uri=*)
+      S3_URI="${1#*=}"; shift ;;
+    --s3-bucket)
+      require_value "$@"; S3_BUCKET="$2"; shift 2 ;;
+    --s3-bucket=*)
+      S3_BUCKET="${1#*=}"; shift ;;
+    --s3-key)
+      require_value "$@"; S3_KEY="$2"; shift 2 ;;
+    --s3-key=*)
+      S3_KEY="${1#*=}"; shift ;;
+    --target-db)
+      require_value "$@"; TARGET_DB="$2"; shift 2 ;;
+    --target-db=*)
+      TARGET_DB="${1#*=}"; shift ;;
+    --target-host)
+      require_value "$@"; export PGHOST="$2"; shift 2 ;;
+    --target-host=*)
+      export PGHOST="${1#*=}"; shift ;;
+    --target-port)
+      require_value "$@"; export PGPORT="$2"; shift 2 ;;
+    --target-port=*)
+      export PGPORT="${1#*=}"; shift ;;
+    --target-user)
+      require_value "$@"; export PGUSER="$2"; shift 2 ;;
+    --target-user=*)
+      export PGUSER="${1#*=}"; shift ;;
+    --)
+      shift; POSITIONAL+=("$@"); break ;;
+    -*)
+      usage >&2
+      die 1 "unknown option: $1"
+      ;;
+    *)
+      POSITIONAL+=("$1"); shift ;;
+  esac
+done
+
+if [[ ${#POSITIONAL[@]} -gt 2 ]]; then
+  usage >&2
+  die 1 "too many positional arguments"
 fi
 
-if [[ $# -lt 1 || $# -gt 2 ]]; then
-  usage
-  exit 1
+if [[ -z "${S3_URI}" && ${#POSITIONAL[@]} -ge 1 ]]; then
+  S3_URI="${POSITIONAL[0]}"
+fi
+if [[ -z "${TARGET_DB}" && ${#POSITIONAL[@]} -ge 2 ]]; then
+  TARGET_DB="${POSITIONAL[1]}"
 fi
 
-S3_URI="$1"
-TARGET_DB_URL="${2:-${DATABASE_URL:-}}"
+if [[ -z "${S3_URI}" && ( -n "${S3_BUCKET}" || -n "${S3_KEY}" ) ]]; then
+  [[ -n "${S3_BUCKET}" ]] || die 1 "--s3-key given without --s3-bucket (is the S3_BACKUP_BUCKET secret set?)"
+  [[ -n "${S3_KEY}" ]] || die 1 "--s3-bucket given without --s3-key (is the S3_BACKUP_KEY secret set?)"
+  S3_URI="s3://${S3_BUCKET#s3://}/${S3_KEY#/}"
+fi
+
+if [[ -n "${TARGET_DB}" ]]; then
+  if [[ "${TARGET_DB}" == *://* ]]; then
+    TARGET_DB_URL="${TARGET_DB}"
+  else
+    # libpq conninfo string: psql/pg_restore pick up PGHOST, PGPORT, PGUSER
+    # and PGPASSWORD from the environment, so no credentials are embedded.
+    TARGET_DB_URL="dbname=${TARGET_DB}"
+  fi
+else
+  TARGET_DB_URL="${DATABASE_URL:-}"
+fi
 
 if [[ -z "${S3_URI}" ]]; then
-  usage
-  die 1 "missing S3 dump URI"
+  usage >&2
+  die 1 "missing S3 dump URI (pass <s3-dump-uri>, --s3-uri, or --s3-bucket/--s3-key)"
 fi
 
 if [[ "${S3_URI}" != s3://* ]]; then
