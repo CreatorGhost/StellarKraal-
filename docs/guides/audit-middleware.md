@@ -20,7 +20,6 @@ Every request produces one structured JSON log entry **after the response is sen
   "level": "info",
   "message": "api_request",
   "requestId": "a1b2c3d4-...",
-  "userId": "GABC...WXYZ",
   "method": "POST",
   "path": "/api/v1/loans",
   "status": 201,
@@ -35,7 +34,6 @@ Every request produces one structured JSON log entry **after the response is sen
 | `timestamp` | ISO 8601 string | ✓ | When the log entry was written |
 | `message` | `"api_request"` | ✓ | Constant identifier for audit entries |
 | `requestId` | UUID string | ✓ | Correlation ID from the `requestId` middleware |
-| `userId` | string | ✓ | Authenticated user's Stellar public key, or `"anonymous"` |
 | `method` | HTTP verb | ✓ | `GET`, `POST`, `PATCH`, etc. |
 | `path` | URL path | ✓ | Path without query string |
 | `status` | integer | ✓ | HTTP response status code |
@@ -49,46 +47,46 @@ Every request produces one structured JSON log entry **after the response is sen
 
 ## The `redact` Function
 
-The `redact(obj, depth?)` function is exported from `audit.ts` and is responsible for sanitising request bodies before they are logged. It is a recursive object walker that applies two types of masking.
+The `redact(obj, depth?)` function is exported from `audit.ts` and is responsible for sanitising request bodies before they are logged. It is a recursive object walker that applies two types of masking:
 
 ### 1. Field-name redaction
 
-Any key whose name (case-insensitive) appears in the active `REDACTED_FIELDS` set has its value replaced with `"[REDACTED]"`. Matching is case-insensitive and applies to any nesting depth up to 5 (to prevent runaway recursion on malformed payloads).
+Any key whose name (case-insensitive) appears in the `REDACTED_FIELDS` set has its value replaced with `"[REDACTED]"`. The set is built from `BASE_REDACTED_FIELDS` (always present) plus any extra fields supplied via environment variable or the `configureRedactFields()` API.
 
-#### Default redacted fields (`BASE_REDACTED_FIELDS`)
+The default `BASE_REDACTED_FIELDS` are split into two groups:
 
-The source of truth is the `BASE_REDACTED_FIELDS` constant in `backend/src/middleware/audit.ts`. It contains 24 field names across two categories:
+**Auth / credentials**
 
-**Auth / credentials** — redacted in all environments:
-
-| Field name | Alias / variant |
-|------------|-----------------|
+| Field name(s) | Notes |
+|---------------|-------|
 | `password` | |
 | `secret` | |
-| `private_key` | `privatekey` |
-| `seed` | |
+| `private_key`, `privatekey` | |
+| `seed` | BIP-39 seed phrases |
 | `mnemonic` | |
 | `token` | |
-| `authorization` | |
-| `api_key` | `apikey` |
-| `secret_key` | `secretkey` |
-| `signing_key` | `signingkey` |
-| `refreshtoken` | |
+| `authorization` | Covers the `Authorization` HTTP header when echoed in a body |
+| `api_key`, `apikey` | |
+| `secret_key`, `secretkey` | |
+| `signing_key`, `signingkey` | |
+| `refreshtoken` | OAuth / JWT refresh tokens |
 
-**PII — always redacted regardless of environment:**
+**PII fields — always redacted regardless of `NODE_ENV`**
 
-| Field name | Aliases / variants |
-|------------|--------------------|
-| `national_id` | `nationalid`, `national_id_number`, `nationalidnumber` |
-| `phone` | `phone_number`, `phonenumber`, `mobile`, `mobile_number` |
-| `account_number` | `accountnumber`, `account_no`, `accountno` |
+| Field name(s) | Notes |
+|---------------|-------|
+| `national_id`, `nationalid`, `national_id_number`, `nationalidnumber` | Government-issued ID numbers |
+| `phone`, `phone_number`, `phonenumber`, `mobile`, `mobile_number` | Phone / mobile numbers |
+| `account_number`, `accountnumber`, `account_no`, `accountno` | Bank or financial account numbers |
 
-The PII fields in the second group are redacted in **every** environment (development, test, production) because they are personal identifiers whose exposure in log files is a compliance risk regardless of whether the environment is production.
+PII fields are **always** redacted (development, test, and production alike), because leaking them into local logs or CI output carries compliance risk. Auth/credential fields are equally always redacted.
+
+This applies to any nesting depth (up to depth 5 to prevent runaway recursion on malformed payloads).
 
 **Example:**
 ```js
-redact({ amount: 5000, authorization: "Bearer eyJ...", national_id: "9001015800080" })
-// → { amount: 5000, authorization: "[REDACTED]", national_id: "[REDACTED]" }
+redact({ amount: 5000, authorization: "Bearer eyJ...", phone: "+1-555-0100" })
+// → { amount: 5000, authorization: "[REDACTED]", phone: "[REDACTED]" }
 ```
 
 ### 2. Value-level masking (production only)
@@ -104,208 +102,140 @@ In development and test environments these replacements are **not applied**, so 
 
 ---
 
-## Log Output Example
+## Adding Fields to the Redaction List
 
-The following shows what a redacted audit entry looks like in a production environment. The request body contained several sensitive fields; the console transport formats each entry as a single line.
+You can extend the redaction list in two ways, depending on whether the change is at deploy time or at runtime.
 
-```
-11:04:23 [AUDIT] api_request {"requestId":"b7f3a1d2-...","userId":"GCRY...K5TM","method":"POST","path":"/api/v1/kyc","status":200,"durationMs":38.72,"body":{"applicant_id":"app_8821","national_id":"[REDACTED]","phone_number":"[REDACTED]","account_number":"[REDACTED]","selfie_url":"https://cdn.example.com/selfies/abc123.jpg"},"ip":"10.0.0.4"}
-```
+### a. At deploy time — `AUDIT_REDACT_FIELDS` environment variable
 
-Key points visible in this example:
+Set `AUDIT_REDACT_FIELDS` to a comma-separated list of **lowercase** field names before starting the server. The middleware merges these with `BASE_REDACTED_FIELDS` once when the module loads.
 
-- `userId` is the authenticated user's Stellar public key masked to `GCRY...K5TM` (first 4 + last 4).
-- `national_id`, `phone_number`, and `account_number` are all replaced with `[REDACTED]`.
-- `applicant_id` and `selfie_url` are **not** in `BASE_REDACTED_FIELDS`, so they appear as-is.
-- The file transport writes the same data as valid JSON (no colour codes, no prefix).
-
-In the log file (`logs/audit-YYYY-MM-DD.log`) the same entry looks like:
-
-```json
-{
-  "timestamp": "2026-08-26T09:04:23.141Z",
-  "level": "info",
-  "message": "api_request",
-  "requestId": "b7f3a1d2-...",
-  "userId": "GCRY...K5TM",
-  "method": "POST",
-  "path": "/api/v1/kyc",
-  "status": 200,
-  "durationMs": 38.72,
-  "body": {
-    "applicant_id": "app_8821",
-    "national_id": "[REDACTED]",
-    "phone_number": "[REDACTED]",
-    "account_number": "[REDACTED]",
-    "selfie_url": "https://cdn.example.com/selfies/abc123.jpg"
-  },
-  "ip": "10.0.0.4"
-}
+```bash
+# .env or deployment config
+AUDIT_REDACT_FIELDS=email,dob,tax_id
 ```
 
----
+With this setting, any request body key named `email`, `dob`, or `tax_id` (case-insensitive) will have its value replaced with `"[REDACTED]"` in every audit entry, in addition to all the defaults.
 
-## Extending the Redaction List
+### b. At runtime — `configureRedactFields()`
 
-There are two ways to add field names to the redact list beyond `BASE_REDACTED_FIELDS`.
-
-### Option 1 — `AUDIT_REDACT_FIELDS` environment variable (recommended for deployment)
-
-Set `AUDIT_REDACT_FIELDS` to a comma-separated list of lowercase field names in your `.env` file or deployment secrets. The middleware reads this once at process startup and merges the extra names into the active set.
-
-**Step-by-step:**
-
-1. Open your `.env` file (or the relevant environment's secret store).
-2. Add or extend the variable:
-
-   ```bash
-   AUDIT_REDACT_FIELDS=ssn,date_of_birth,passport_number
-   ```
-
-3. Field names must be **lowercase** and **comma-separated**. Whitespace around commas is stripped automatically.
-4. Restart the backend process. The new fields take effect immediately on the next request.
-5. Confirm the fields are active by sending a test request with one of the new field names in the body and checking the audit log (see [Verifying Redaction](#verifying-redaction-in-local-development) below).
-
-> **Note:** `AUDIT_REDACT_FIELDS` extends `BASE_REDACTED_FIELDS` — it does not replace it. All 24 default fields continue to be redacted.
-
-### Option 2 — `configureRedactFields()` runtime API (useful for tests and plugins)
-
-`configureRedactFields(fields: string[])` is exported from `audit.ts` and merges additional names into the in-process redact set without restarting. Use it when you need to register fields programmatically at runtime (for example, from a plugin initialization hook or inside a test suite).
-
-**Step-by-step:**
-
-1. Import the function at the top of your file:
-
-   ```typescript
-   import { configureRedactFields } from '../middleware/audit';
-   ```
-
-2. Call it with an array of lowercase field names:
-
-   ```typescript
-   configureRedactFields(['ssn', 'date_of_birth', 'passport_number']);
-   ```
-
-3. The names are merged into the **current** active set immediately. All subsequent calls to `redact()` will treat these fields as sensitive.
-4. The change persists for the lifetime of the process. It is **not** reversible at runtime except in tests (see `_resetRedactFields()` below).
-
-**Example — adding fields in a test:**
+`audit.ts` exports `configureRedactFields(fields: string[])`, which extends the live redaction set without restarting the process. This is especially useful in tests to ensure a custom field is redacted before making assertions:
 
 ```typescript
 import { configureRedactFields, _resetRedactFields, redact } from '../middleware/audit';
 
 beforeAll(() => {
-  configureRedactFields(['ssn', 'date_of_birth']);
+  configureRedactFields(['email', 'dob']);
 });
 
 afterAll(() => {
-  _resetRedactFields(); // restore defaults so other test files are not affected
+  _resetRedactFields(); // restore to env-configured defaults
 });
 
-it('redacts ssn and date_of_birth', () => {
-  expect(redact({ ssn: '123-45-6789', date_of_birth: '1990-01-01', name: 'Alice' }))
-    .toEqual({ ssn: '[REDACTED]', date_of_birth: '[REDACTED]', name: 'Alice' });
-});
-```
-
-> **Warning:** Do not call `configureRedactFields()` in production application code as a substitute for `AUDIT_REDACT_FIELDS`. Runtime calls accumulate across requests in the same process, which makes the active redact set harder to reason about. Use the env var for persistent configuration and reserve `configureRedactFields()` for tests and isolated plugin initialisation.
-
-#### `_resetRedactFields()` — test helper
-
-`_resetRedactFields()` rebuilds the active set from `BASE_REDACTED_FIELDS` plus the current value of `AUDIT_REDACT_FIELDS`. Call it in `afterAll` or `afterEach` hooks to prevent state leakage between test files:
-
-```typescript
-import { _resetRedactFields } from '../middleware/audit';
-
-afterEach(() => {
-  _resetRedactFields();
+it('redacts email from loan applications', () => {
+  const result = redact({ amount: 5000, email: 'user@example.com' });
+  expect(result).toEqual({ amount: 5000, email: '[REDACTED]' });
 });
 ```
+
+`configureRedactFields` **adds** to the existing set — it never removes the defaults. Call `_resetRedactFields()` (also exported, intended for tests only) to reset back to the env-configured baseline.
+
+---
+
+## Sample Redacted Audit Entry
+
+The following shows what a POST to `/api/v1/loans` looks like after redaction. `phone` and `account_number` are PII fields redacted in every environment; the Stellar public key is masked in production (shown here as it would appear in a production log).
+
+```json
+{
+  "timestamp": "2026-08-26T11:00:00.000Z",
+  "level": "info",
+  "message": "api_request",
+  "requestId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "userId": "GABC...WXYZ",
+  "method": "POST",
+  "path": "/api/v1/loans",
+  "status": 201,
+  "durationMs": 38.47,
+  "body": {
+    "collateral_id": "12",
+    "amount": 5000000,
+    "phone": "[REDACTED]",
+    "account_number": "[REDACTED]",
+    "authorization": "[REDACTED]"
+  },
+  "ip": "203.0.113.42"
+}
+```
+
+Safe fields (`collateral_id`, `amount`, `status`, `durationMs`, `ip`) are retained as-is. The `userId` field holds the authenticated user's Stellar public key masked to its first four and last four characters (`GABC...WXYZ`) because it passes through `redact()` before being logged in production.
 
 ---
 
 ## Verifying Redaction in Local Development
 
-Use these techniques to confirm that sensitive fields are being redacted correctly before merging or deploying.
+Follow these steps to confirm the middleware is redacting fields correctly on your machine.
 
-### 1. Console output
-
-The audit logger writes to the console in non-production environments. Start the backend and send a request that includes a sensitive field:
+### 1. Start the server
 
 ```bash
-# Start backend in development mode
-cd backend && npm run dev
-
-# In another terminal, send a POST with a sensitive field in the body
-curl -s -X POST http://localhost:3000/api/v1/kyc \
-  -H 'Content-Type: application/json' \
-  -d '{"applicant_id":"test","national_id":"9001015800080","phone":"0821234567"}'
+cd backend
+npm run dev
 ```
 
-Look for the `[AUDIT]` line in the backend terminal output. The `national_id` and `phone` values must appear as `[REDACTED]`.
+### 2. Make a POST request with a sensitive field
 
-### 2. Write a unit test
+```bash
+curl -s -X POST http://localhost:3000/api/v1/loans \
+  -H "Content-Type: application/json" \
+  -d '{"amount": 5000, "phone": "+1-555-0100", "account_number": "9876543210"}'
+```
 
-The fastest way to verify a specific field is covered is a focused unit test against `redact()` directly. Place it in `backend/src/middleware/audit.test.ts`:
+### 3. Check the console output
+
+In non-production environments the audit logger writes to the console as well as the file. You should see a line like:
+
+```
+11:00:00 [AUDIT] api_request {"requestId":"...","userId":"anonymous","method":"POST","path":"/api/v1/loans","status":201,"durationMs":38.47,"body":{"amount":5000,"phone":"[REDACTED]","account_number":"[REDACTED]"},"ip":"::1"}
+```
+
+Confirm that `phone` and `account_number` show `"[REDACTED]"` and that `amount` is **not** redacted.
+
+### 4. Inspect the log file
+
+```bash
+grep '"phone"' logs/audit-$(date +%Y-%m-%d).log
+```
+
+The value of `phone` in every matching line should be `"[REDACTED]"`. If you see the raw phone number, the middleware is not running or the field name did not match.
+
+### 5. Write a unit test using `configureRedactFields`
+
+For fields added via `AUDIT_REDACT_FIELDS` or `configureRedactFields`, write a focused unit test rather than relying on manual inspection:
 
 ```typescript
-import { redact } from './audit';
+import { configureRedactFields, _resetRedactFields, redact } from '../middleware/audit';
 
-describe('redact — PII fields', () => {
-  it('redacts all national_id variants', () => {
-    const input = {
-      national_id: 'secret1',
-      nationalid: 'secret2',
-      national_id_number: 'secret3',
-      nationalidnumber: 'secret4',
-    };
-    expect(redact(input)).toEqual({
-      national_id: '[REDACTED]',
-      nationalid: '[REDACTED]',
-      national_id_number: '[REDACTED]',
-      nationalidnumber: '[REDACTED]',
-    });
+describe('custom PII redaction', () => {
+  beforeAll(() => configureRedactFields(['email', 'dob']));
+  afterAll(() => _resetRedactFields());
+
+  it('redacts email', () => {
+    expect(redact({ name: 'Alice', email: 'alice@example.com' }))
+      .toEqual({ name: 'Alice', email: '[REDACTED]' });
   });
 
-  it('redacts phone variants', () => {
-    const input = {
-      phone: '0821234567',
-      phone_number: '0821234567',
-      phonenumber: '0821234567',
-      mobile: '0821234567',
-      mobile_number: '0821234567',
-    };
-    const result = redact(input) as Record<string, unknown>;
-    for (const val of Object.values(result)) {
-      expect(val).toBe('[REDACTED]');
-    }
+  it('redacts dob', () => {
+    expect(redact({ dob: '1990-01-15', amount: 100 }))
+      .toEqual({ dob: '[REDACTED]', amount: 100 });
   });
 
-  it('leaves non-sensitive fields untouched', () => {
-    expect(redact({ amount: 5000, applicant_id: 'app_42' }))
-      .toEqual({ amount: 5000, applicant_id: 'app_42' });
+  it('leaves safe fields untouched', () => {
+    expect(redact({ collateral_id: '42', amount: 5000 }))
+      .toEqual({ collateral_id: '42', amount: 5000 });
   });
 });
 ```
-
-Run the test suite:
-
-```bash
-cd backend && npm test -- --testPathPattern audit
-```
-
-All three tests should pass with no changes to the production code if the fields are correctly listed in `BASE_REDACTED_FIELDS`.
-
-### 3. Inspect the log file
-
-If you want to verify what actually reaches disk (bypassing the console formatter):
-
-```bash
-# Tail the current audit log file while sending requests
-tail -f logs/audit-$(date +%Y-%m-%d).log | jq '.body'
-```
-
-Each entry's `body` object should show `"[REDACTED]"` wherever a sensitive field appeared in the original request. If a field value is still visible it is not in the active redact set — add it via `AUDIT_REDACT_FIELDS` or `configureRedactFields()` and repeat.
 
 ---
 
@@ -325,9 +255,9 @@ In non-production environments a console transport is added alongside the file t
 
 ---
 
-## How to Add New Fields to Audit Log Entries
+## How to Add New Fields to Audit Logs
 
-To capture additional request or response metadata in the structured log entry, edit the `res.on("finish", ...)` callback inside `auditMiddleware` in `backend/src/middleware/audit.ts`:
+To capture additional request or response metadata, edit the `res.on("finish", ...)` callback inside `auditMiddleware` in `backend/src/middleware/audit.ts`:
 
 ```typescript
 res.on("finish", () => {
@@ -335,7 +265,6 @@ res.on("finish", () => {
 
   auditLogger.info("api_request", {
     requestId: (req as any).requestId,
-    userId: resolveUserId(req),
     method: req.method,
     path: req.path,
     status: res.statusCode,
@@ -343,6 +272,7 @@ res.on("finish", () => {
     body: req.method !== "GET" ? redact(req.body) : undefined,
     ip: req.ip,
     // ── add new fields here ──────────────────────────────────────────
+    userId: (req as any).userId,        // example: user ID from JWT
     userAgent: req.headers["user-agent"], // example: client user-agent
   });
 });
@@ -350,7 +280,7 @@ res.on("finish", () => {
 
 **Guidelines when adding fields:**
 
-1. **PII fields** (e.g. user email, wallet address): pass them through `redact()` or `maskString()` explicitly, or add their key name to `AUDIT_REDACT_FIELDS`.
+1. **PII fields** (e.g. user email, wallet address): pass them through `redact()` or `maskString()` explicitly, or add their key to `REDACTED_FIELDS` via `AUDIT_REDACT_FIELDS` / `configureRedactFields()`.
 2. **Numeric/boolean fields** (e.g. response size, authenticated flag): safe to log directly.
 3. **Headers**: only log specific headers; never log the full `req.headers` object as it may contain `Authorization` or `Cookie`.
 4. **Large payloads**: truncate or summarise before logging to avoid audit log bloat.
