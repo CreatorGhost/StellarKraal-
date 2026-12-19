@@ -1,4 +1,6 @@
 import { Router, Request, Response } from 'express';
+import { validate, ValidatedRequest } from '../middleware/validate';
+import { webhookDeliverySchema } from '../validators/requestSchemas';
 import { WebhookRetryService } from '../services/webhookRetryService';
 
 const router = Router();
@@ -71,13 +73,12 @@ async function enqueueRetry(delivery: DeliveryRecord): Promise<void> {
 }
 
 // POST /api/v1/webhooks/:id/deliveries — record a delivery attempt.
-router.post('/:id/deliveries', async (req: Request, res: Response) => {
+router.post(
+  '/:id/deliveries',
+  validate(webhookDeliverySchema, { errorShape: 'issues' }),
+  async (req: ValidatedRequest<typeof webhookDeliverySchema, { id: string }>, res: Response) => {
   const { id } = req.params;
-  const { event, payload } = req.body ?? {};
-
-  if (!event) {
-    return res.status(400).json({ error: 'event is required' });
-  }
+  const { event, payload } = req.body;
 
   const now = new Date().toISOString();
   const delivery: DeliveryRecord = {
@@ -118,7 +119,8 @@ router.post('/:id/deliveries', async (req: Request, res: Response) => {
   }
 
   return res.status(202).json(delivery);
-});
+  }
+);
 
 // GET /api/v1/webhooks/:id/deliveries — list deliveries with retry history.
 router.get('/:id/deliveries', (req: Request, res: Response) => {
