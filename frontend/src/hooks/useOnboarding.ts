@@ -1,40 +1,31 @@
-import { useState, useEffect } from "react";
+'use client';
 
-const STORAGE_KEY = "stellarkraal_onboarding_completed";
-const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";
+import { useCallback, useEffect, useState } from 'react';
 
+export const ONBOARDING_COMPLETED_KEY = 'stellarkraal_onboarding_completed';
+
+/**
+ * Controls first-run and help-menu access to the product tour.
+ *
+ * The tour is deliberately tied to a connected wallet: connecting a wallet is
+ * the activation point at which collateral, borrowing, and liquidation risk
+ * become meaningful. Completion is stored in localStorage so a refresh or a
+ * later visit does not replay the tour automatically.
+ */
 export function useOnboarding(walletAddress?: string | null) {
   const [showOnboarding, setShowOnboarding] = useState(false);
 
   useEffect(() => {
-    const completed = localStorage.getItem(STORAGE_KEY);
-    if (completed) return;
+    if (!walletAddress) return;
 
-    // If no wallet yet, show immediately (wallet step is first)
-    if (!walletAddress) {
-      setShowOnboarding(true);
-      return;
-    }
+    if (localStorage.getItem(ONBOARDING_COMPLETED_KEY) === 'true') return;
 
-    // Wallet connected: only show if user has no collateral and no loans
-    Promise.all([
-      fetch(`${API}/api/collateral/list?owner=${walletAddress}`)
-        .then((r) => r.json())
-        .then((d) => (d.collaterals ?? []).length)
-        .catch(() => 0),
-      fetch(`${API}/api/loans`)
-        .then((r) => r.json())
-        .then((d) => (Array.isArray(d?.data) ? d.data : Array.isArray(d) ? d : []).length)
-        .catch(() => 0),
-    ]).then(([collateralCount, loanCount]) => {
-      if (collateralCount === 0 && loanCount === 0) {
-        setShowOnboarding(true);
-      }
-    });
+    // The wallet transition is the first moment the user can act on the tour.
+    setShowOnboarding(true);
   }, [walletAddress]);
 
-  const openOnboarding = () => setShowOnboarding(true);
-  const closeOnboarding = () => setShowOnboarding(false);
+  const openOnboarding = useCallback(() => setShowOnboarding(true), []);
+  const closeOnboarding = useCallback(() => setShowOnboarding(false), []);
 
   return { showOnboarding, openOnboarding, closeOnboarding };
 }

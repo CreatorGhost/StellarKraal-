@@ -6,7 +6,7 @@
  */
 import React from 'react';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import LoansListClient from '../app/loans/LoansListClient';
+import LoansListClient from '../app/(authenticated)/loans/LoansListClient';
 
 let mockParams: Record<string, string> = {};
 const mockPush = jest.fn();

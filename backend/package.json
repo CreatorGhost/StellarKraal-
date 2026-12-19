@@ -15,6 +15,7 @@
     "test": "jest --runInBand",
     "test:coverage": "jest --runInBand --coverage",
     "openapi:generate": "node scripts/sync-openapi-version.js",
+    "docs:api-v1": "node scripts/generate-api-v1-reference.mjs",
     "migrate:latest": "db-migrate up --config database.json",
     "migrate:rollback": "db-migrate down --config database.json",
     "migrate:verify": "db-migrate status --config database.json",
@@ -95,10 +96,21 @@
     "preset": "ts-jest",
     "testEnvironment": "node",
     "transform": {
-      "^.+\\.ts$": ["ts-jest", { "isolatedModules": true }]
+      "^.+\\.ts$": [
+        "ts-jest",
+        {
+          "isolatedModules": true
+        }
+      ]
     },
-    "setupFiles": ["<rootDir>/src/jest.setup.ts"],
-    "moduleFileExtensions": ["ts", "js", "json"],
+    "setupFiles": [
+      "<rootDir>/src/jest.setup.ts"
+    ],
+    "moduleFileExtensions": [
+      "ts",
+      "js",
+      "json"
+    ],
     "testMatch": [
       "**/__tests__/**/*.test.ts",
       "**/?(*.)+(spec|test).ts"
@@ -109,7 +121,11 @@
       "!src/**/__tests__/**",
       "!src/**/*.spec.ts"
     ],
-    "coverageReporters": ["text-summary", "lcov", "json-summary"],
+    "coverageReporters": [
+      "text-summary",
+      "lcov",
+      "json-summary"
+    ],
     "coverageThreshold": {
       "global": {
         "lines": 70,

@@ -381,6 +381,7 @@ npm run test:frontend
 | [User Guides — start here](docs/guides/README.md) | Landing page for the borrower journey, flow diagram, recommended reading order, and Getting Started checklist |
 | [Loan State Machine](docs/protocol/loan-state-machine.md) | All loan states, valid transitions, triggering events, and on-chain event mapping |
 | [API Quickstart](docs/guides/api-quickstart.md) | Base URL, auth flow, and common `/api/v1` operations |
+| [API v1 Reference](docs/API_V1_REFERENCE.md) | Generated reference for every `/api/v1` operation, schema, example, status code, and authentication requirement |
 | [GraphQL API v2 Reference](docs/graphql-api-v2.md) | GraphQL schema, query examples, authentication, pagination, and REST v1 migration guide |
 | [Freighter Wallet Integration](docs/guides/freighter-integration.md) | `freighterClient.ts` API, connect/sign/disconnect flow, mock API for testing, and network mismatch detection |
 | [Rate limits](docs/guides/rate-limits.md) | Global, auth, read, and write tiers; headers and retry behavior |

@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import LoansPage from '../app/loans/page';
+import LoansPage from '../app/(authenticated)/loans/page';
 
 // ---------------------------------------------------------------------------
 // Next.js navigation mocks

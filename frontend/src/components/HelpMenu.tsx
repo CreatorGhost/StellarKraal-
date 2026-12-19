@@ -1,8 +1,8 @@
-"use client";
+'use client';
 
-import { useEffect, useRef } from "react";
-import Link from "next/link";
-import { useDialogFocus } from "@/hooks/useDialogFocus";
+import { useEffect, useRef } from 'react';
+import Link from 'next/link';
+import { useDialogFocus } from '@/hooks/useDialogFocus';
 
 interface HelpMenuProps {
   /** Called when the user clicks "Show Getting Started Guide" */
@@ -29,7 +29,7 @@ interface HelpMenuProps {
 export default function HelpMenu({ onShowOnboarding, isOpen, onClose }: HelpMenuProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const titleId = "help-panel-title";
+  const titleId = 'help-panel-title';
 
   // Focus the heading on open, trap Tab in the panel and restore focus to the
   // trigger on close — Issue #1454.
@@ -43,12 +43,12 @@ export default function HelpMenu({ onShowOnboarding, isOpen, onClose }: HelpMenu
   // Prevent body scroll while panel is open
   useEffect(() => {
     if (isOpen) {
-      document.body.style.overflow = "hidden";
+      document.body.style.overflow = 'hidden';
     } else {
-      document.body.style.overflow = "";
+      document.body.style.overflow = '';
     }
     return () => {
-      document.body.style.overflow = "";
+      document.body.style.overflow = '';
     };
   }, [isOpen]);
 
@@ -72,6 +72,7 @@ export default function HelpMenu({ onShowOnboarding, isOpen, onClose }: HelpMenu
         aria-labelledby={titleId}
         className="fixed inset-y-0 right-0 z-50 flex w-full flex-col bg-cream-50 shadow-2xl dark:bg-brown-950 sm:w-80"
         data-testid="help-panel"
+        id="stellar-kraal-help-panel"
       >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-brown/20 px-6 py-4 dark:border-brown/40">
@@ -119,7 +120,9 @@ export default function HelpMenu({ onShowOnboarding, isOpen, onClose }: HelpMenu
               }}
               className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-brown transition hover:bg-brown/10 focus:outline-none focus:ring-2 focus:ring-gold dark:text-cream-100 dark:hover:bg-brown/30"
             >
-              <span aria-hidden="true" className="text-lg">🚀</span>
+              <span aria-hidden="true" className="text-lg">
+                🚀
+              </span>
               Show Getting Started Guide
             </button>
           </section>
@@ -139,7 +142,9 @@ export default function HelpMenu({ onShowOnboarding, isOpen, onClose }: HelpMenu
                   onClick={onClose}
                   className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-brown transition hover:bg-brown/10 focus:outline-none focus:ring-2 focus:ring-gold dark:text-cream-100 dark:hover:bg-brown/30"
                 >
-                  <span aria-hidden="true" className="text-lg">❓</span>
+                  <span aria-hidden="true" className="text-lg">
+                    ❓
+                  </span>
                   FAQ
                 </Link>
               </li>
@@ -149,7 +154,9 @@ export default function HelpMenu({ onShowOnboarding, isOpen, onClose }: HelpMenu
                   onClick={onClose}
                   className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-brown transition hover:bg-brown/10 focus:outline-none focus:ring-2 focus:ring-gold dark:text-cream-100 dark:hover:bg-brown/30"
                 >
-                  <span aria-hidden="true" className="text-lg">📖</span>
+                  <span aria-hidden="true" className="text-lg">
+                    📖
+                  </span>
                   Glossary
                 </Link>
               </li>
@@ -159,7 +166,9 @@ export default function HelpMenu({ onShowOnboarding, isOpen, onClose }: HelpMenu
                   onClick={onClose}
                   className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-brown transition hover:bg-brown/10 focus:outline-none focus:ring-2 focus:ring-gold dark:text-cream-100 dark:hover:bg-brown/30"
                 >
-                  <span aria-hidden="true" className="text-lg">📚</span>
+                  <span aria-hidden="true" className="text-lg">
+                    📚
+                  </span>
                   Help &amp; Guides
                 </Link>
               </li>

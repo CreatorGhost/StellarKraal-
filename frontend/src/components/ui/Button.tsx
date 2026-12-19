@@ -20,9 +20,8 @@ const variantClasses: Record<ButtonVariant, string> = {
   secondary:
     'bg-gold-600 text-cream-50 hover:bg-gold-700 active:bg-gold-800 focus-visible:ring-gold-500',
   ghost:
-    'border-2 border-brown-300 text-brown-700 hover:border-brown-500 hover:bg-brown-50 active:bg-brown-100 focus-visible:ring-brown-400',
-  danger:
-    'bg-error text-white hover:bg-error-dark active:bg-error-dark focus-visible:ring-error',
+    'border-2 border-brown-300 text-brown-700 hover:border-brown-500 hover:bg-brown-50 active:bg-brown-100 dark:border-brown-600 dark:text-cream-100 dark:hover:border-brown-400 dark:hover:bg-brown-700 dark:active:bg-brown-600 focus-visible:ring-brown-400 dark:focus-visible:ring-gold-500',
+  danger: 'bg-error text-white hover:bg-error-dark active:bg-error-dark focus-visible:ring-error',
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
@@ -164,9 +163,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       {...props}
     >
       {/* Spinner — shown when loading; uses Spinner component for consistency */}
-      {isLoadingActive && (
-        <Spinner className="h-4 w-4 shrink-0" label="Loading" />
-      )}
+      {isLoadingActive && <Spinner className="h-4 w-4 shrink-0" label="Loading" />}
 
       {/* Success icon */}
       {showSuccess && !isLoadingActive && (

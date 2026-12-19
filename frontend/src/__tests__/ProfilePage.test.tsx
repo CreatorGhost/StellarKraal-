@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
-import ProfilePage, { buildReferralUrl } from '../app/profile/page';
+import ProfilePage, { buildReferralUrl } from '../app/(authenticated)/profile/page';
 
 // Mock wallet hook
 jest.mock('../hooks/useWallet', () => ({

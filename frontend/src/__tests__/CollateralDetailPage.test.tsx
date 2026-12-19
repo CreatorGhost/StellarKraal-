@@ -5,11 +5,14 @@
 import React from 'react';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import CollateralDetailPage from '@/app/collateral/[id]/page';
+import CollateralDetailPage from '@/app/(authenticated)/collateral/[id]/page';
 
 // Mock next/navigation
 jest.mock('next/navigation', () => ({
   useParams: () => ({ id: 'col-1' }),
+  usePathname: () => '/collateral/col-1',
+  useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), prefetch: jest.fn() }),
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 // Mock next/link

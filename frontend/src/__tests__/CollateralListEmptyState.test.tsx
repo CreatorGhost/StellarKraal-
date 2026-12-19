@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import CollateralListClient from '../app/collateral/CollateralListClient';
+import CollateralListClient from '../app/(authenticated)/collateral/CollateralListClient';
 
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
