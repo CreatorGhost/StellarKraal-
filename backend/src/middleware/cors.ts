@@ -1,6 +1,7 @@
 import cors from "cors";
 import { RequestHandler, Request, Response, NextFunction } from "express";
 import logger from "../utils/logger";
+import config from "../config";
 
 const isProduction = process.env.NODE_ENV === "production";
 
@@ -37,9 +38,12 @@ export function parseAllowedOrigins(raw: string | undefined): string[] | null {
 // Parse and validate at module load time (startup validation).
 const allowedOrigins = parseAllowedOrigins(process.env.ALLOWED_ORIGINS);
 
-if (!allowedOrigins && isProduction && !process.env.FRONTEND_URL) {
+// FRONTEND_URL is a required field in the config schema, so it is always present.
+const frontendUrl = config.FRONTEND_URL;
+
+if (!allowedOrigins && !frontendUrl) {
   logger.warn(
-    "CORS misconfiguration: neither ALLOWED_ORIGINS nor FRONTEND_URL is set in production. " +
+    "CORS misconfiguration: neither ALLOWED_ORIGINS nor FRONTEND_URL is set. " +
       "Requests from the frontend will be blocked.",
   );
 }
@@ -48,32 +52,28 @@ function isAuthRoute(path: string): boolean {
   return path.startsWith("/api") && path !== "/api/health";
 }
 
-function resolveOrigin(
-  req: Request,
-): cors.CorsOptions["origin"] {
-  const authRoute = isAuthRoute(req.path);
-
-  // ALLOWED_ORIGINS takes precedence over FRONTEND_URL
+/**
+ * Determine whether the given request origin is allowed.
+ * ALLOWED_ORIGINS takes precedence over FRONTEND_URL.
+ * A wildcard "*" is only honoured outside production.
+ */
+function isOriginAllowed(origin: string | undefined): boolean {
   if (allowedOrigins) {
     if (allowedOrigins.includes("*")) {
-      return authRoute ? true : "*";
+      return !isProduction;
     }
-    return (origin, cb) => {
-      if (!origin || allowedOrigins.includes(origin)) return cb(null, true);
-      cb(null, false);
-    };
+    if (!origin) return true;
+    return allowedOrigins.includes(origin);
   }
 
-  const frontendUrl = process.env.FRONTEND_URL;
-  return isProduction
-    ? frontendUrl || false
-    : frontendUrl || (authRoute ? true : "*");
+  if (!origin) return true;
+  return !!frontendUrl && origin === frontendUrl;
 }
 
 /**
  * Express middleware that applies CORS policy.
  * Reads allowed origins from ALLOWED_ORIGINS (comma-separated) or falls back to FRONTEND_URL.
- * Wildcard "*" is rejected in production.
+ * Wildcard "*" is rejected in production. Requests from unlisted origins are rejected with 403.
  */
 export const corsMiddleware: RequestHandler = (
   req: Request,
@@ -81,8 +81,15 @@ export const corsMiddleware: RequestHandler = (
   next: NextFunction,
 ) => {
   const authRoute = isAuthRoute(req.path);
+  const origin = req.headers.origin;
+
+  if (!isOriginAllowed(origin)) {
+    res.status(403).json({ error: "Origin not allowed" });
+    return;
+  }
+
   cors({
-    origin: resolveOrigin(req),
+    origin: origin ?? false,
     credentials: authRoute,
     maxAge: 600,
   })(req, res, next);

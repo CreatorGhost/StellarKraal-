@@ -85,8 +85,8 @@ const envSchema = z.object({
     .default('300000'),
   // Node environment
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
-  // Frontend URL for CORS
-  FRONTEND_URL: z.string().url('FRONTEND_URL must be a valid URL').optional(),
+  // Frontend URL for CORS (required: used to validate allowed origins)
+  FRONTEND_URL: z.string().url('FRONTEND_URL must be a valid URL'),
   // Comma-separated list of allowed CORS origins.
   // Wildcard "*" is rejected in production.
   ALLOWED_ORIGINS: z

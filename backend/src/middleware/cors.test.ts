@@ -155,12 +155,13 @@ describe("corsMiddleware allowlist — per-environment origin enforcement (#1522
     expect(res.headers["access-control-allow-origin"]).toBe("https://app.stellarkraal.example.com");
   });
 
-  it("omits ACAO header for an origin not in the allowlist", async () => {
+  it("rejects an origin not in the allowlist with 403", async () => {
     const app = makeApp("https://app.stellarkraal.example.com");
     const res = await request(app)
       .options("/api/v1/loans")
       .set("Origin", "https://evil.example.com")
       .set("Access-Control-Request-Method", "GET");
+    expect(res.status).toBe(403);
     expect(res.headers["access-control-allow-origin"]).toBeUndefined();
   });
 
@@ -198,5 +199,85 @@ describe("corsMiddleware allowlist — per-environment origin enforcement (#1522
     process.env.NODE_ENV = "production";
     const { parseAllowedOrigins } = require("./cors");
     expect(() => parseAllowedOrigins("*")).toThrow(/wildcard.*not permitted in production/i);
+  });
+});
+
+describe("corsMiddleware — explicit rejection of unlisted origins (#476)", () => {
+  const origEnv = process.env.NODE_ENV;
+  const origAllowedOrigins = process.env.ALLOWED_ORIGINS;
+  const origFrontendUrl = process.env.FRONTEND_URL;
+
+  afterEach(() => {
+    process.env.NODE_ENV = origEnv;
+    process.env.ALLOWED_ORIGINS = origAllowedOrigins;
+    process.env.FRONTEND_URL = origFrontendUrl;
+  });
+
+  function makeProtectedApp() {
+    const app = express();
+    app.use(corsMiddleware);
+    app.get("/api/v1/loans", (_req, res) => res.json({ ok: true }));
+    return app;
+  }
+
+  it("returns 403 for a request from an arbitrary origin", async () => {
+    process.env.NODE_ENV = PROD_ENV;
+    process.env.ALLOWED_ORIGINS = "https://app.stellarkraal.example.com";
+    process.env.FRONTEND_URL = "https://app.stellarkraal.example.com";
+
+    const app = makeProtectedApp();
+    const res = await request(app)
+      .get("/api/v1/loans")
+      .set("Origin", "https://evil.example.com");
+
+    expect(res.status).toBe(403);
+    expect(res.headers["access-control-allow-origin"]).toBeUndefined();
+  });
+
+  it("returns 403 for a preflight from an arbitrary origin", async () => {
+    process.env.NODE_ENV = PROD_ENV;
+    process.env.ALLOWED_ORIGINS = "https://app.stellarkraal.example.com";
+    process.env.FRONTEND_URL = "https://app.stellarkraal.example.com";
+
+    const app = makeProtectedApp();
+    const res = await request(app)
+      .options("/api/v1/loans")
+      .set("Origin", "https://evil.example.com")
+      .set("Access-Control-Request-Method", "GET");
+
+    expect(res.status).toBe(403);
+    expect(res.headers["access-control-allow-origin"]).toBeUndefined();
+  });
+
+  it("accepts an allowlisted origin from ALLOWED_ORIGINS", async () => {
+    process.env.NODE_ENV = PROD_ENV;
+    process.env.ALLOWED_ORIGINS = "https://app.stellarkraal.example.com";
+    process.env.FRONTEND_URL = "https://app.stellarkraal.example.com";
+
+    const app = makeProtectedApp();
+    const res = await request(app)
+      .get("/api/v1/loans")
+      .set("Origin", "https://app.stellarkraal.example.com");
+
+    expect(res.status).toBe(200);
+    expect(res.headers["access-control-allow-origin"]).toBe(
+      "https://app.stellarkraal.example.com",
+    );
+  });
+
+  it("accepts the FRONTEND_URL origin when ALLOWED_ORIGINS is unset", async () => {
+    process.env.NODE_ENV = PROD_ENV;
+    delete process.env.ALLOWED_ORIGINS;
+    process.env.FRONTEND_URL = "https://frontend.stellarkraal.example.com";
+
+    const app = makeProtectedApp();
+    const res = await request(app)
+      .get("/api/v1/loans")
+      .set("Origin", "https://frontend.stellarkraal.example.com");
+
+    expect(res.status).toBe(200);
+    expect(res.headers["access-control-allow-origin"]).toBe(
+      "https://frontend.stellarkraal.example.com",
+    );
   });
 });
