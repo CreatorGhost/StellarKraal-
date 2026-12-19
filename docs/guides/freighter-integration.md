@@ -88,7 +88,9 @@ const { address } = await getAddress();
 
 #### `getNetworkDetails(): Promise<FreighterNetworkDetails>`
 
-Returns the active network information from the Freighter extension.
+Returns the active network information from the Freighter extension. Always import this from
+`@/lib/freighterClient` rather than directly from `@stellar/freighter-api` so that the test
+mock is respected.
 
 ```ts
 import { getNetworkDetails } from "@/lib/freighterClient";
@@ -101,12 +103,18 @@ The return type is:
 
 ```ts
 type FreighterNetworkDetails = {
-  network: string;         // e.g. "TESTNET", "PUBLIC"
-  networkUrl?: string;
-  networkPassphrase?: string;
-  sorobanRpcUrl?: string;
+  network: string;             // e.g. "TESTNET", "PUBLIC"
+  networkUrl?: string;         // Horizon endpoint URL
+  networkPassphrase?: string;  // Full Stellar passphrase
+  sorobanRpcUrl?: string;      // Soroban RPC endpoint when available
 };
 ```
+
+`network` is the short network identifier Freighter uses internally. The two most important
+values are:
+
+- `"TESTNET"` — the Stellar test network (Test SDF Network ; September 2015)
+- `"PUBLIC"` — the Stellar main network (Public Global Stellar Network ; September 2015)
 
 #### `signTransaction(xdr, opts?): Promise<{ signedTxXdr: string }>`
 
@@ -230,28 +238,59 @@ function useNetworkMismatch(walletAddress: string | null): boolean
 - **Returns** `true` when the wallet's active network differs from `NEXT_PUBLIC_NETWORK`,
   `false` otherwise.
 
-### Complete network mismatch detection example
+### What `getNetworkDetails()` returns
 
-The example below imports `getNetworkDetails` directly from `freighterClient.ts` (not from
-`@stellar/freighter-api`) so that the test mock is respected.
+`getNetworkDetails()` (imported from `@/lib/freighterClient`) resolves to a
+`FreighterNetworkDetails` object:
 
 ```ts
-// frontend/src/hooks/useNetworkMismatch.ts (simplified view of the real implementation)
+type FreighterNetworkDetails = {
+  network: string;             // Short identifier: "TESTNET", "PUBLIC", etc.
+  networkUrl?: string;         // Horizon endpoint URL for this network
+  networkPassphrase?: string;  // Full Stellar network passphrase
+  sorobanRpcUrl?: string;      // Soroban RPC URL when available
+};
+```
+
+The `network` field is the value the hook compares against `NEXT_PUBLIC_NETWORK`. Freighter
+returns it in upper-case (`"TESTNET"`, `"PUBLIC"`), so the hook normalizes both sides to
+lower-case before comparing, and maps `"public"` to `"mainnet"` to match the env-var convention.
+
+### Network values mapping
+
+| `NEXT_PUBLIC_NETWORK` value | Freighter `network` value | Normalized to |
+|-----------------------------|---------------------------|---------------|
+| `testnet` | `TESTNET` | `testnet` |
+| `mainnet` | `PUBLIC` | `mainnet` |
+| `local` | (sandbox-specific) | `local` |
+
+The `normalizeNetwork` helper lower-cases both sides and maps `"public"` → `"mainnet"` before
+comparing, so the comparison is both case-insensitive and network-alias-aware.
+
+### Complete network mismatch detection example
+
+The example below shows the full `useNetworkMismatch` implementation pattern. It imports
+`getNetworkDetails` from `@/lib/freighterClient` (the wrapper), not directly from
+`@stellar/freighter-api`, so the test mock is always respected.
+
+```ts
+// frontend/src/hooks/useNetworkMismatch.ts
 import { useEffect, useRef, useState } from 'react';
 import { getNetworkDetails } from '@/lib/freighterClient'; // ← wrapper, not the raw package
 
+/** Polling interval for re-checking the wallet network (ms). */
 const POLL_INTERVAL_MS = 5_000;
 
 function normalizeNetwork(network: string | null | undefined): string | null {
   const normalized = network?.trim().toLowerCase();
   if (!normalized) return null;
-  // Freighter reports the mainnet as "PUBLIC"; normalise it to "mainnet"
+  // Freighter reports the mainnet as "PUBLIC"; normalise it to match the env-var convention.
   return normalized === 'public' ? 'mainnet' : normalized;
 }
 
 async function getFreighterNetwork(): Promise<string | null> {
   try {
-    const result = await getNetworkDetails();
+    const result = await getNetworkDetails(); // calls the wrapper → mock or real
     return normalizeNetwork(result.network);
   } catch {
     // Extension not installed or user dismissed — treat as no-mismatch rather than
@@ -260,8 +299,18 @@ async function getFreighterNetwork(): Promise<string | null> {
   }
 }
 
+/**
+ * Compares the wallet's active network to NEXT_PUBLIC_NETWORK.
+ * Returns `true` when connected and the networks differ.
+ *
+ * Polls Freighter every POLL_INTERVAL_MS while the wallet address is set so
+ * the mismatch state stays current when the user switches networks in the
+ * extension without disconnecting.
+ */
 export function useNetworkMismatch(walletAddress: string | null): boolean {
   const [mismatch, setMismatch] = useState(false);
+  // Keep latest walletAddress in a ref so the interval callback always uses
+  // the current value without needing to be re-created on every render.
   const addressRef = useRef(walletAddress);
   addressRef.current = walletAddress;
 
@@ -280,7 +329,9 @@ export function useNetworkMismatch(walletAddress: string | null): boolean {
       }
       const walletNetwork = await getFreighterNetwork();
       if (cancelled) return;
-      if (!walletNetwork) return; // extension unavailable — keep last known state
+      // Extension unavailable — keep last known state rather than showing a
+      // misleading mismatch or prematurely clearing a real one.
+      if (!walletNetwork) return;
       const appNetwork =
         normalizeNetwork(process.env.NEXT_PUBLIC_NETWORK ?? 'testnet') ?? 'testnet';
       setMismatch(walletNetwork !== appNetwork);
@@ -311,6 +362,11 @@ has been cleaned up (component unmount or `walletAddress` change).
 
 ### Wiring `NetworkMismatchBanner` with the hook
 
+The `NetworkMismatchBanner` component reads the wallet address from `useWallet`, passes it to
+`useNetworkMismatch`, and renders an accessible warning when a mismatch is detected. The
+`role="alert"` attribute ensures assistive technologies announce the banner immediately when
+it appears.
+
 ```tsx
 import { useWallet } from "@/hooks/useWallet";
 import { useNetworkMismatch } from "@/hooks/useNetworkMismatch";
@@ -334,17 +390,6 @@ function NetworkMismatchBanner() {
 Place `NetworkMismatchBanner` near the top of the layout so it appears on every page while the
 mismatch persists. The hook clears the warning automatically once the user switches their wallet
 to the correct network (within the next 5-second polling cycle).
-
-### Network values
-
-| `NEXT_PUBLIC_NETWORK` value | Freighter `network` value | Normalized to |
-|-----------------------------|---------------------------|---------------|
-| `testnet` | `TESTNET` | `testnet` |
-| `mainnet` | `PUBLIC` | `mainnet` |
-| `local` | (sandbox-specific) | `local` |
-
-The `normalizeNetwork` helper lower-cases both sides and maps `"public"` → `"mainnet"` before
-comparing, so the comparison is both case-insensitive and network-alias-aware.
 
 ### Handling a mismatch
 
@@ -382,20 +427,31 @@ type FreighterTestApi = Partial<{
 Every method is **optional**. If a method is absent from the mock object, `freighterClient.ts`
 falls through to the real Freighter API for that call.
 
-| Method | Input parameters | Return type | Minimal mock implementation |
-|--------|-----------------|-------------|------------------------------|
-| `isConnected` | _(none)_ | `Promise<{ isConnected: boolean }>` | `async () => ({ isConnected: true })` |
-| `isAllowed` | _(none)_ | `Promise<{ isAllowed: boolean }>` | `async () => ({ isAllowed: true })` |
-| `setAllowed` | _(none)_ | `Promise<{ isAllowed: boolean }>` | `async () => ({ isAllowed: true })` |
-| `getAddress` | _(none)_ | `Promise<{ address: string }>` | `async () => ({ address: 'GTEST...' })` |
-| `getNetworkDetails` | _(none)_ | `Promise<FreighterNetworkDetails>` | `async () => ({ network: 'TESTNET' })` |
-| `signTransaction` | `xdr: string`, `opts?: { network?: string }` | `Promise<{ signedTxXdr: string }>` | `async (xdr) => ({ signedTxXdr: 'SIGNED_' + xdr })` |
-| `submitSignedXdr` | `signedXdr: string` | `Promise<string> \| string` | `async () => 'TX_HASH_MOCK'` |
+| Method | Input | Output | Purpose |
+|--------|-------|--------|---------|
+| `isConnected()` | none | `{ isConnected: boolean }` | Simulate extension installed/not installed |
+| `isAllowed()` | none | `{ isAllowed: boolean }` | Simulate permission granted/denied |
+| `setAllowed()` | none | `{ isAllowed: boolean }` | Simulate permission grant prompt |
+| `getAddress()` | none | `{ address: string }` | Return a mock Stellar public key |
+| `signTransaction(xdr, opts?)` | `xdr: string`, `opts?: { network?: string; networkPassphrase?: string; address?: string }` | `{ signedTxXdr: string }` | Return a mock signed XDR |
+| `submitSignedXdr(signedXdr)` | `signedXdr: string` | `Promise<string> \| string` | Return a mock transaction hash |
 
 `submitSignedXdr` is defined on the extended type (`FreighterTestApi & { submitSignedXdr?: ... }`)
 rather than on `FreighterTestApi` itself because it is not a Freighter API method — it represents
 the app's own submission step and is only relevant to E2E scenarios that need to intercept
 network submission.
+
+Minimal mock implementations for each method:
+
+| Method | Minimal mock |
+|--------|--------------|
+| `isConnected` | `async () => ({ isConnected: true })` |
+| `isAllowed` | `async () => ({ isAllowed: true })` |
+| `setAllowed` | `async () => ({ isAllowed: true })` |
+| `getAddress` | `async () => ({ address: 'GTEST...' })` |
+| `getNetworkDetails` | `async () => ({ network: 'TESTNET' })` |
+| `signTransaction` | `async (xdr) => ({ signedTxXdr: 'SIGNED_' + xdr })` |
+| `submitSignedXdr` | `async () => 'TX_HASH_MOCK'` |
 
 ### Using the mock in Playwright E2E tests
 
@@ -420,7 +476,7 @@ extension to be installed in the test browser.
 
 ---
 
-## Jest Testing Guide
+## Testing with the Mock API in Jest
 
 ### How the mock is picked up
 
@@ -433,6 +489,11 @@ the mock still works as long as it is set before any function in `freighterClien
 **called**. Setting it in `beforeEach` (which runs before each `it`/`test` block) covers the
 common case.
 
+> **Order matters.** Always assign `window.__STELLARKRAAL_E2E__` in `beforeEach` **before** you
+> render any component that calls into `freighterClient`. The module reads the property at call
+> time, not import time, but `useEffect` on mount fires immediately after `render()`, so the
+> mock must exist by the time `render()` is called.
+
 If you need the mock in place before `useEffect` fires on mount, use
 `jest.resetModules()` together with dynamic `require()` inside `beforeEach`:
 
@@ -443,7 +504,107 @@ beforeEach(() => {
   Object.defineProperty(window, "__STELLARKRAAL_E2E__", {
     value: { /* your mock */ },
     writable: true,
-    configurable: true,
+    configurable: true, // must be true so afterEach can delete the property
+  });
+});
+```
+
+> **`configurable: true` is required.** When you define a property with
+> `Object.defineProperty`, it defaults to `configurable: false`. A non-configurable property
+> cannot be deleted with `delete`, which means your `afterEach` cleanup will silently fail and
+> the mock will bleed into the next test suite. Always set `configurable: true`.
+
+### Complete Jest test file for a `WalletConnect` component
+
+The example below covers the happy path (connect shows the address), disconnect (address is
+cleared), and network mismatch (banner appears when the wallet reports the wrong network).
+
+```tsx
+// frontend/src/components/__tests__/WalletConnect.test.tsx
+import React from "react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import WalletConnect from "../WalletConnect";
+
+const TEST_ADDRESS = "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN";
+
+// ---------------------------------------------------------------------------
+// Setup / teardown
+// ---------------------------------------------------------------------------
+
+beforeEach(() => {
+  // Install the mock BEFORE rendering any component. freighterClient reads
+  // window.__STELLARKRAAL_E2E__ at call time, but useEffect fires immediately
+  // after render(), so the mock must exist before render() is called.
+  Object.defineProperty(window, "__STELLARKRAAL_E2E__", {
+    value: {
+      isConnected:       jest.fn().mockResolvedValue({ isConnected: true }),
+      isAllowed:         jest.fn().mockResolvedValue({ isAllowed: true }),
+      setAllowed:        jest.fn().mockResolvedValue({ isAllowed: true }),
+      getAddress:        jest.fn().mockResolvedValue({ address: TEST_ADDRESS }),
+      getNetworkDetails: jest.fn().mockResolvedValue({ network: "TESTNET" }),
+      signTransaction:   jest.fn().mockResolvedValue({ signedTxXdr: "SIGNED_XDR" }),
+    },
+    writable: true,
+    configurable: true, // required so afterEach can delete the property
+  });
+});
+
+afterEach(() => {
+  // Delete the mock so it does not bleed into the next test suite.
+  delete (window as any).__STELLARKRAAL_E2E__;
+  // Remove wallet state that useWallet persists on a successful connect.
+  localStorage.removeItem("stellarkraal_wallet");
+});
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+test("shows the public key after a successful connect", async () => {
+  render(<WalletConnect />);
+
+  fireEvent.click(screen.getByRole("button", { name: /connect/i }));
+
+  await waitFor(() => {
+    expect(screen.getByText(TEST_ADDRESS)).toBeInTheDocument();
+  });
+});
+
+test("clears the address after disconnect", async () => {
+  render(<WalletConnect />);
+
+  // Connect first
+  fireEvent.click(screen.getByRole("button", { name: /connect/i }));
+  await waitFor(() => expect(screen.getByText(TEST_ADDRESS)).toBeInTheDocument());
+
+  // Now disconnect
+  fireEvent.click(screen.getByRole("button", { name: /disconnect/i }));
+
+  await waitFor(() => {
+    expect(screen.queryByText(TEST_ADDRESS)).not.toBeInTheDocument();
+  });
+});
+
+test("shows the network mismatch banner when the wallet is on the wrong network", async () => {
+  // Override getNetworkDetails to return a network that does not match the app's
+  // NEXT_PUBLIC_NETWORK (which defaults to "testnet" in test environments).
+  window.__STELLARKRAAL_E2E__ = {
+    isConnected:       jest.fn().mockResolvedValue({ isConnected: true }),
+    isAllowed:         jest.fn().mockResolvedValue({ isAllowed: true }),
+    setAllowed:        jest.fn().mockResolvedValue({ isAllowed: true }),
+    getAddress:        jest.fn().mockResolvedValue({ address: TEST_ADDRESS }),
+    // Returns "PUBLIC" (mainnet) while the app expects "testnet" → mismatch
+    getNetworkDetails: jest.fn().mockResolvedValue({ network: "PUBLIC" }),
+  };
+
+  render(<WalletConnect />);
+
+  fireEvent.click(screen.getByRole("button", { name: /connect/i }));
+  await waitFor(() => expect(screen.getByText(TEST_ADDRESS)).toBeInTheDocument());
+
+  // The NetworkMismatchBanner should appear with role="alert"
+  await waitFor(() => {
+    expect(screen.getByRole("alert")).toBeInTheDocument();
   });
 });
 ```
@@ -573,6 +734,11 @@ Calling `disconnect()` from `useWallet` performs three things in order:
 2. Sets `error` and `networkMismatch` back to their initial values (`null` and `false`).
 3. Calls `localStorage.removeItem("stellarkraal_wallet")`.
 
+`disconnect()` does **not** revoke the Freighter permission grant. The user must do that
+manually from the extension's site-permissions settings. This means that after a disconnect,
+calling `setAllowed()` on the same origin will silently succeed without showing a prompt,
+because Freighter already holds the grant.
+
 The underlying `disconnectFreighter()` function in `freighterClient.ts` removes a separate,
 lower-level key — `stellarkraal.freighter.publicKey` — that is written by `connectFreighter()`
 when you use the client directly (outside of `useWallet`). The two keys are independent:
@@ -592,9 +758,23 @@ Jest's default test environment is **jsdom**, which runs all tests in the same p
 shared `localStorage` instance. A key written during one test persists for every subsequent test
 in the file unless you remove it explicitly. This causes:
 
-- A test that expects the wallet to start disconnected to find a stale address in storage.
-- `useWallet`'s mount effect restoring a persisted address before the test sets up its mock,
+- A test that expects the wallet to start disconnected finds a stale address in storage.
+- `useWallet`'s mount effect restores a persisted address before the test sets up its mock,
   leading to unexpected initial state.
+
+Not cleaning up `window.__STELLARKRAAL_E2E__` between tests causes the mock to bleed into the
+next test suite. This leads to false positives (tests pass because the mock is still answering
+calls) and flaky failures (a later test suite gets unexpected mock answers that change its
+outcome).
+
+### Cleanup pattern for tests
+
+```ts
+afterEach(() => {
+  localStorage.removeItem('stellarkraal_wallet');
+  delete (window as any).__STELLARKRAAL_E2E__;
+});
+```
 
 ### Preventing wallet state leaks between tests
 
@@ -603,6 +783,8 @@ paths:
 
 ```ts
 afterEach(() => {
+  jest.clearAllMocks();
+
   // Remove the key written by useWallet / useWallet.connect()
   localStorage.removeItem("stellarkraal_wallet");
 
@@ -618,17 +800,6 @@ If your test suite only uses `useWallet`, you only need to clear `"stellarkraal_
 only calls `connectFreighter()` directly, clear `"stellarkraal.freighter.publicKey"`. Clearing
 both is always safe.
 
-### Complete `afterEach` block for a `useWallet` test file
-
-```ts
-afterEach(() => {
-  jest.clearAllMocks();
-  delete (window as any).__STELLARKRAAL_E2E__;
-  localStorage.removeItem("stellarkraal_wallet");
-  localStorage.removeItem("stellarkraal.freighter.publicKey");
-});
-```
-
 ---
 
 ## Troubleshooting
@@ -643,6 +814,7 @@ afterEach(() => {
 | `window.__STELLARKRAAL_E2E__ is not defined` in tests | Mock not installed | Set the mock in `beforeEach` before any `freighterClient` function is called |
 | Stale address in state at start of test | `localStorage` not cleared | Add `localStorage.removeItem("stellarkraal_wallet")` to `afterEach` |
 | Mock not taking effect in `useEffect` on mount | Mock set after component imported | Use `jest.resetModules()` and dynamic `require()` inside `beforeEach`, or ensure the mock is assigned before the component renders |
+| Mock bleeding into next test suite | `__STELLARKRAAL_E2E__` not deleted in `afterEach` | Add `delete (window as any).__STELLARKRAAL_E2E__` to `afterEach`; ensure `configurable: true` in `Object.defineProperty` |
 
 ---
 
