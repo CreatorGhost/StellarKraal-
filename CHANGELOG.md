@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Standardized release notes on Keep a Changelog categories and configured release-please to group Conventional Commit types ([#1435](https://github.com/Mystery-CLI/StellarKraal-/issues/1435)).
 
 ### Fixed
+- Sortable DataTable column headers are now keyboard-accessible buttons with `aria-sort`, toggling sort with Enter or Space ([#1734](https://github.com/Mystery-CLI/StellarKraal-/issues/1734)).
 - Dashboard portfolio data now uses the borrower-scoped aggregate endpoint, and owner collateral loading uses the supported owner filter.
 
 ### Security
