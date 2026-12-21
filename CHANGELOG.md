@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Contract storage-size budget test that records `env.budget()` for `request_loan`, `repay_loan` and `liquidate` and fails CI when any measurement exceeds its stored baseline by more than 10% ([#1651](https://github.com/teslims2/StellarKraal-/issues/1651)).
 - A responsive dashboard metrics strip for active loans, total collateral value, and at-risk loans, with links to the corresponding detail views ([#1433](https://github.com/Mystery-CLI/StellarKraal-/issues/1433)).
 
 ### Changed
