@@ -399,6 +399,20 @@ fn test_request_extension_denied_when_unsafe() {
 }
 
 #[test]
+fn test_request_extension_denied_when_past_due() {
+    let (env, cid, admin, oracle, token, treasury) = setup();
+    init(&env, &cid, &admin, &oracle, &token, &treasury);
+    let client = StellarKraalClient::new(&env, &cid);
+    let borrower = Address::generate(&env);
+    let col_id = client.register_livestock(&borrower, &symbol_short!("cattle"), &2u32, &100_000_000i128);
+    let loan_id = client.request_loan(&borrower, &vec![&env, col_id], &20_000_000i128, &Some(1_000u64));
+    // Advance past the loan's due_ledger deadline.
+    env.ledger().with_mut(|li| li.timestamp += 2_000);
+    let result = client.try_request_extension(&borrower, &loan_id, &500u64);
+    assert_eq!(result, Err(Ok(Error::LoanPastDue)));
+}
+
+#[test]
 fn test_request_loan_within_ltv() {
     let (env, cid, admin, oracle, token, treasury) = setup();
     init(&env, &cid, &admin, &oracle, &token, &treasury);

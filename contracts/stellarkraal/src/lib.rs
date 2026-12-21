@@ -223,6 +223,8 @@ pub enum Error {
     /// Risk parameters are inconsistent: LTV must be strictly below the
     /// liquidation threshold.
     InvalidRiskParams = 33,
+    /// Loan is past its `due_ledger` deadline; extensions are not allowed.
+    LoanPastDue = 34,
 }
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -1259,6 +1261,13 @@ impl StellarKraal {
             .unwrap_or(DEFAULT_MAX_EXTENSIONS);
         if extension_count >= max_extensions {
             return Err(Error::ExtensionLimitReached);
+        }
+
+        // Past-due loans are immediately liquidatable and cannot be extended.
+        if let Some(due) = loan.due_ledger {
+            if env.ledger().timestamp() > due {
+                return Err(Error::LoanPastDue);
+            }
         }
 
         let liquidation_threshold: u32 = env.storage().instance().get(&LIQ_THR).unwrap();

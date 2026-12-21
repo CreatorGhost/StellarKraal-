@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Dashboard portfolio data now uses the borrower-scoped aggregate endpoint, and owner collateral loading uses the supported owner filter.
 - Updating the loan-to-value ratio or liquidation threshold now rejects configurations where LTV is not strictly below the liquidation threshold, returning `InvalidRiskParams` ([#1631](https://github.com/Mystery-CLI/StellarKraal-/issues/1631)).
+- Loan extension requests are now rejected for past-due loans, returning `LoanPastDue` ([#1643](https://github.com/Mystery-CLI/StellarKraal-/issues/1643)).
 
 ### Security
 - Configured Helmet with a restrictive Content-Security-Policy, clickjacking and MIME-sniffing protections, production-only one-year HSTS, and removal of server fingerprinting headers ([#1434](https://github.com/Mystery-CLI/StellarKraal-/issues/1434)).
