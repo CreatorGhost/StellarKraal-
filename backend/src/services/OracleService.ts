@@ -96,9 +96,19 @@ export function median(values: number[]): number {
 
 // ── OracleService ────────────────────────────────────────────────────────────
 
+/**
+ * A price provider that can be used as a fallback when the primary Soroban
+ * contract oracle fails or returns stale data.
+ */
+export interface PriceProvider {
+  /** Fetch raw TWAP data for the given asset, or null when unavailable. */
+  fetchTwapData(asset: string): Promise<TwapData | null>;
+}
+
 export class OracleService {
   private readonly observationWindowSeconds: number;
   private readonly stalenessThresholdSeconds: number;
+  private readonly fallbackProvider?: PriceProvider;
 
   constructor(
     private readonly rpcClient: {
@@ -108,8 +118,10 @@ export class OracleService {
     options: {
       observationWindowSeconds?: number;
       stalenessThresholdSeconds?: number;
+      fallbackProvider?: PriceProvider;
     } = {}
   ) {
+    this.fallbackProvider = options.fallbackProvider;
     this.observationWindowSeconds =
       options.observationWindowSeconds ??
       parseInt(
@@ -183,10 +195,27 @@ export class OracleService {
    * @returns Price result with freshness metadata, or null when no price is available.
    */
   async getTwapPrice(asset: string): Promise<TwapPriceResult | null> {
-    const data = await this.fetchTwapData(asset);
+    const nowSeconds = Math.floor(Date.now() / 1_000);
+    const isFreshData = (d: TwapData) =>
+      nowSeconds - d.last_update <= this.stalenessThresholdSeconds;
+
+    let data = await this.fetchTwapData(asset);
+    const primaryFailed = !data;
+
+    // Fall back to the secondary provider when the primary fails or is stale.
+    if (this.fallbackProvider && (!data || !isFreshData(data))) {
+      const fallbackData = await this.fallbackProvider.fetchTwapData(asset);
+      if (fallbackData) {
+        data = fallbackData;
+        logger.warn("OracleService: using fallback price provider", {
+          asset,
+          primaryFailed,
+        });
+      }
+    }
+
     if (!data) return null;
 
-    const nowSeconds = Math.floor(Date.now() / 1_000);
     const ageSeconds = nowSeconds - data.last_update;
     const isFresh = ageSeconds <= this.stalenessThresholdSeconds;
 
