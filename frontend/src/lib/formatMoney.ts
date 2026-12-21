@@ -16,8 +16,21 @@ export function getBrowserLocale(): string {
   return 'en-US';
 }
 
+/**
+ * Map an i18n locale code (e.g. "en", "sw") to a BCP 47 tag usable by
+ * Intl.NumberFormat. Unknown codes are passed through unchanged.
+ */
+export function toIntlLocale(locale?: string): string {
+  if (!locale) return getBrowserLocale();
+  const map: Record<string, string> = {
+    en: 'en-US',
+    sw: 'sw-KE',
+  };
+  return map[locale] ?? locale;
+}
+
 function resolveLocale(locale?: string): string {
-  return locale || getBrowserLocale();
+  return toIntlLocale(locale);
 }
 
 function isFiniteNumber(value: number): boolean {
