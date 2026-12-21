@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Production logs are emitted as JSON to stdout for central collection (Loki/CloudWatch), with `LOG_SHIPPING` to disable local rotating files ([#1761](https://github.com/Mystery-CLI/StellarKraal-/issues/1761)).
 - A responsive dashboard metrics strip for active loans, total collateral value, and at-risk loans, with links to the corresponding detail views ([#1433](https://github.com/Mystery-CLI/StellarKraal-/issues/1433)).
 
 ### Changed
