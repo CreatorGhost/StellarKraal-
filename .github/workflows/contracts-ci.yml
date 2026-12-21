@@ -31,6 +31,14 @@ jobs:
       - name: Add wasm32 target
         run: rustup target add wasm32-unknown-unknown
 
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+
+      - name: Run cargo deny check
+        run: cargo deny check
+
       - name: Run cargo clippy with -D warnings (stellarkraal)
         run: |
           cargo clippy \

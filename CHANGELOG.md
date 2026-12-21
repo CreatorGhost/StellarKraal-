@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Dashboard portfolio data now uses the borrower-scoped aggregate endpoint, and owner collateral loading uses the supported owner filter.
 
 ### Security
+- Contract CI now runs `cargo deny check` against a committed `deny.toml` license allowlist, validating Rust dependency licenses and vulnerabilities ([#1754](https://github.com/teslims2/StellarKraal-/issues/1754)).
 - Configured Helmet with a restrictive Content-Security-Policy, clickjacking and MIME-sniffing protections, production-only one-year HSTS, and removal of server fingerprinting headers ([#1434](https://github.com/Mystery-CLI/StellarKraal-/issues/1434)).
 
 ## [1.0.0] - 2024-01-15
