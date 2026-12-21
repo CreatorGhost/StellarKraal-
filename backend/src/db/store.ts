@@ -548,6 +548,14 @@ export function listLoansCursor(filters?: {
 }
 
 /**
+ * Return every non-deleted collateral record (unpaginated).
+ * Intended for aggregate metrics/statistics, not for API responses.
+ */
+export function listAllCollateral(): CollateralRecord[] {
+  return [...collateralTable.values()].filter((r) => r.deletedAt === null);
+}
+
+/**
  * Return all active (non-deleted, active or at_risk) loan records.
  * @returns Array of active {@link LoanRecord} objects.
  */

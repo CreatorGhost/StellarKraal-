@@ -229,6 +229,87 @@ export function updateStellarkraalActiveLoansGauge(
   stellarkraalActiveLoansTotal.set(count);
 }
 
+// ── Loan portfolio health metrics ─────────────────────────────────────────────
+
+/**
+ * Total value locked in collateral (in stroops).
+ * Refreshed on every `/metrics` scrape via {@link updatePortfolioHealthMetrics}.
+ */
+export const stellarkraalTvlStroops = new Gauge({
+  name: "stellarkraal_tvl_stroops",
+  help: "Total value locked in collateral, in stroops",
+  registers: [registry],
+});
+
+/**
+ * Total outstanding borrowed amount across active loans (in stroops).
+ * Refreshed on every `/metrics` scrape via {@link updatePortfolioHealthMetrics}.
+ */
+export const stellarkraalBorrowedStroops = new Gauge({
+  name: "stellarkraal_borrowed_stroops",
+  help: "Total outstanding borrowed amount across active loans, in stroops",
+  registers: [registry],
+});
+
+/**
+ * Number of active loans per health-factor bucket.
+ * Labels: bucket (critical, at_risk, healthy, unknown)
+ *
+ * Health factor is stored scaled by 10 000 (e.g. 1.15 → 11500).
+ * Refreshed on every `/metrics` scrape via {@link updatePortfolioHealthMetrics}.
+ */
+export const stellarkraalHealthFactorBuckets = new Gauge({
+  name: "stellarkraal_health_factor_buckets",
+  help: "Number of active loans per health factor bucket",
+  labelNames: ["bucket"] as const,
+  registers: [registry],
+});
+
+/** Health-factor bucket label values. */
+export type HealthFactorBucket = "critical" | "at_risk" | "healthy" | "unknown";
+
+const HEALTH_FACTOR_SCALE = 10_000;
+const HEALTH_FACTOR_CRITICAL = 10_000; // 1.0
+const HEALTH_FACTOR_WARN = 13_000; // 1.3
+
+/**
+ * Recompute portfolio health gauges (TVL, borrowed amount, health-factor
+ * distribution) from the current collateral and active-loan records.
+ */
+export function updatePortfolioHealthMetrics(
+  collaterals: ReadonlyArray<{ appraised_value?: number | null }>,
+  activeLoans: ReadonlyArray<{ amount: number; health_factor?: number | null }>
+): void {
+  let tvl = 0;
+  for (const c of collaterals) tvl += c.appraised_value ?? 0;
+  stellarkraalTvlStroops.set(tvl);
+
+  let borrowed = 0;
+  const buckets: Record<HealthFactorBucket, number> = {
+    critical: 0,
+    at_risk: 0,
+    healthy: 0,
+    unknown: 0,
+  };
+  for (const loan of activeLoans) {
+    borrowed += loan.amount;
+    const hf = loan.health_factor;
+    if (typeof hf !== "number" || !Number.isFinite(hf) || hf <= 0) {
+      buckets.unknown++;
+    } else if (hf < HEALTH_FACTOR_CRITICAL) {
+      buckets.critical++;
+    } else if (hf < HEALTH_FACTOR_WARN) {
+      buckets.at_risk++;
+    } else {
+      buckets.healthy++;
+    }
+  }
+  stellarkraalBorrowedStroops.set(borrowed);
+  for (const bucket of Object.keys(buckets) as HealthFactorBucket[]) {
+    stellarkraalHealthFactorBuckets.set({ bucket }, buckets[bucket]);
+  }
+}
+
 // ── Soroban RPC latency ───────────────────────────────────────────────────────
 
 /**
