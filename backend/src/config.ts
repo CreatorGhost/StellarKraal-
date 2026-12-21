@@ -26,6 +26,11 @@ const envSchema = z.object({
   ORIG_FEE_BPS: z.string().regex(/^\d+$/, 'ORIG_FEE_BPS must be a number').default('50'),
   // Webhook secret
   WEBHOOK_SECRET: z.string().min(16, 'WEBHOOK_SECRET must be at least 16 characters').optional(),
+  /** Previous webhook secret accepted during a rotation grace period. */
+  WEBHOOK_SECRET_PREVIOUS: z
+    .string()
+    .min(16, 'WEBHOOK_SECRET_PREVIOUS must be at least 16 characters')
+    .optional(),
   // Admin key for webhook admin endpoints
   ADMIN_API_KEY: z.string().min(8, 'ADMIN_API_KEY must be at least 8 characters').optional(),
   // Connection pool size

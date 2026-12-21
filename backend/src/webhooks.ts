@@ -15,6 +15,13 @@ export interface WebhookRegistration {
   url: string;
   /** Per-webhook HMAC-SHA256 secret. Returned once on registration; store securely. */
   secret: string;
+  /**
+   * Previous secret kept during a rotation grace period. While set, deliveries
+   * are signed with both `secret` and `previousSecret` so receivers can migrate.
+   */
+  previousSecret?: string;
+  /** Unix epoch ms after which `previousSecret` is no longer accepted/sent. */
+  previousSecretExpiresAt?: number;
   createdAt: number;
   /** Whether payloads are encrypted with AES-256-GCM. Defaults to false. */
   encrypt: boolean;
@@ -191,8 +198,92 @@ export function registerWebhook(
  *
  * @returns An array of registered webhook metadata (secret omitted for security).
  */
-export function getWebhooks(): Omit<WebhookRegistration, "secret">[] {
-  return Array.from(webhooks.values()).map(({ secret: _s, ...rest }) => rest);
+export function getWebhooks(): Omit<WebhookRegistration, "secret" | "previousSecret">[] {
+  return Array.from(webhooks.values()).map(
+    ({ secret: _s, previousSecret: _p, ...rest }) => rest
+  );
+}
+
+/** Default rotation grace period: 24 hours. */
+export const DEFAULT_SECRET_ROTATION_GRACE_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Rotate a webhook's signing secret.
+ *
+ * The current secret is retained as `previousSecret` for `graceMs` (default
+ * {@link DEFAULT_SECRET_ROTATION_GRACE_MS}) so receivers can migrate. During
+ * the grace period every delivery carries signatures from both secrets.
+ *
+ * @param id - Webhook ID.
+ * @param graceMs - Grace period in milliseconds for the old secret.
+ * @returns The updated registration (including the new secret).
+ * @throws Error if the webhook does not exist.
+ */
+export function rotateWebhookSecret(
+  id: string,
+  graceMs: number = DEFAULT_SECRET_ROTATION_GRACE_MS
+): WebhookRegistration {
+  const reg = webhooks.get(id);
+  if (!reg) {
+    throw new Error("Webhook not found");
+  }
+  reg.previousSecret = reg.secret;
+  reg.previousSecretExpiresAt = Date.now() + graceMs;
+  reg.secret = crypto.randomBytes(32).toString("hex");
+  return reg;
+}
+
+/**
+ * Returns the secrets that are currently valid for signing a webhook's
+ * deliveries: the current secret plus the previous secret while its grace
+ * period has not expired.
+ */
+export function activeSecrets(reg: WebhookRegistration, now: number = Date.now()): string[] {
+  const secrets = [reg.secret];
+  if (
+    reg.previousSecret &&
+    (reg.previousSecretExpiresAt === undefined || reg.previousSecretExpiresAt > now)
+  ) {
+    secrets.push(reg.previousSecret);
+  }
+  return secrets;
+}
+
+/**
+ * Verify a signature header value against a webhook's active secrets.
+ *
+ * Accepts a single `sha256=<hex>` value or a comma-separated list of values
+ * (as sent during rotation). Returns true if any value matches any active
+ * secret using a timing-safe comparison.
+ */
+export function verifyWebhookSignature(
+  reg: WebhookRegistration,
+  payload: string,
+  headerValue: string | undefined,
+  timestamp: number,
+  now: number = Date.now()
+): boolean {
+  if (!headerValue) {
+    return false;
+  }
+  const provided = headerValue
+    .split(",")
+    .map((v) => v.trim())
+    .filter(Boolean);
+  if (provided.length === 0) {
+    return false;
+  }
+  for (const secret of activeSecrets(reg, now)) {
+    const expected = sign(payload, secret, timestamp);
+    for (const candidate of provided) {
+      const a = Buffer.from(candidate);
+      const b = Buffer.from(expected);
+      if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 /**
@@ -241,8 +332,10 @@ function sign(payload: string, secret: string, timestamp: number): string {
  * Each delivery includes an `X-StellarKraal-Signature` header containing
  * `sha256=<hex>` computed with the per-webhook secret over
  * `${timestamp}.${body}`, plus an `X-StellarKraal-Timestamp` header carrying
- * the Unix epoch milliseconds used in the signature. Receivers should verify
- * the signature and reject deliveries whose timestamp is older than 5 minutes
+ * the Unix epoch milliseconds used in the signature. While a secret rotation
+ * is in its grace period the header carries both signatures, comma-separated
+ * (`sha256=<new>,sha256=<old>`). Receivers should verify the signature and
+ * reject deliveries whose timestamp is older than 5 minutes
  * (see {@link registerWebhook}).
  *
  * @param event - The webhook event name.
@@ -257,7 +350,9 @@ export async function fireWebhooks(event: string, payload: object): Promise<void
     if (!isSubscribedToEvent(wh, event)) {
       continue;
     }
-    const signature = sign(body, wh.secret, timestamp);
+    const signature = activeSecrets(wh, timestamp)
+      .map((s) => sign(body, s, timestamp))
+      .join(",");
     const log: DeliveryLog = {
       webhookId: wh.id,
       event,
