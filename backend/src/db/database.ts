@@ -6,9 +6,45 @@
  * - PostgreSQL: used when DATABASE_URL starts with "postgres://" or "postgresql://"
  */
 import logger from '../utils/logger';
+import { config } from '../config';
+import { dbSlowQueriesTotal } from '../metrics';
 import type { Pool as PgPool } from 'pg';
 import type { Database as SqliteDatabase } from 'sqlite3';
 import path from 'path';
+
+/**
+ * Collapse a SQL statement into a single line and strip literal values so the
+ * logged statement stays parameterized (no user data leaks into logs).
+ */
+export function parameterizeStatement(sql: string): string {
+  return sql
+    .replace(/\s+/g, ' ')
+    .replace(/'(?:[^']|'')*'/g, '?')
+    .replace(/\b\d+(?:\.\d+)?\b/g, '?')
+    .trim();
+}
+
+/** Log and count a query that exceeded the SLOW_QUERY_MS threshold. */
+function recordSlowQuery(sql: string, durationMs: number): void {
+  const threshold = config.SLOW_QUERY_MS;
+  if (durationMs <= threshold) return;
+  dbSlowQueriesTotal.inc();
+  logger.warn('Slow database query detected', {
+    durationMs: Math.round(durationMs),
+    thresholdMs: threshold,
+    statement: parameterizeStatement(sql),
+  });
+}
+
+/** Run `fn`, timing it and recording slow queries. */
+async function timedQuery<T>(sql: string, fn: () => Promise<T>): Promise<T> {
+  const start = Date.now();
+  try {
+    return await fn();
+  } finally {
+    recordSlowQuery(sql, Date.now() - start);
+  }
+}
 
 export type DbDriver = 'sqlite' | 'pg';
 
@@ -66,7 +102,7 @@ export async function pgQuery<T = unknown>(sql: string, params: unknown[]): Prom
   if (!pgPool) {
     throw new Error("pgQuery called but driver is not 'pg'");
   }
-  const result = await pgPool.query(sql, params);
+  const result = await timedQuery(sql, () => pgPool!.query(sql, params));
   return result.rows as T[];
 }
 
@@ -109,7 +145,7 @@ export async function withDbConnection<T>(work: (db: DbConnection) => Promise<T>
     try {
       return await work({
         query: async <Row>(sql: string, params: unknown[] = []): Promise<Row[]> => {
-          const result = await client.query(sql, params);
+          const result = await timedQuery(sql, () => client.query(sql, params));
           return result.rows as Row[];
         },
       });
@@ -131,12 +167,16 @@ export async function withDbConnection<T>(work: (db: DbConnection) => Promise<T>
   try {
     return await work({
       query: <Row>(sql: string, params: unknown[] = []): Promise<Row[]> =>
-        new Promise((resolve, reject) => {
-          connection.all(sql, params, (error: Error | null, rows: Row[]) => {
-            if (error) reject(error);
-            else resolve(rows);
-          });
-        }),
+        timedQuery(
+          sql,
+          () =>
+            new Promise<Row[]>((resolve, reject) => {
+              connection.all(sql, params, (error: Error | null, rows: Row[]) => {
+                if (error) reject(error);
+                else resolve(rows);
+              });
+            })
+        ),
     });
   } finally {
     await new Promise<void>((resolve, reject) => {

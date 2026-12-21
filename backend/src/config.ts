@@ -138,6 +138,16 @@ const envSchema = z.object({
   /** Optional bearer token protecting the Prometheus `/metrics` endpoint.
    *  When unset, `/metrics` remains unauthenticated (dev/local only). */
   METRICS_TOKEN: z.string().optional(),
+  /**
+   * Queries taking longer than this many milliseconds are logged as slow
+   * queries and counted in the `db_slow_queries_total` metric.
+   * @default 500
+   */
+  SLOW_QUERY_MS: z
+    .string()
+    .regex(/^\d+$/, 'SLOW_QUERY_MS must be a number')
+    .default('500')
+    .transform((v) => parseInt(v, 10)),
   // Optional PostgreSQL connection URL; falls back to SQLite when unset.
   DATABASE_URL: z
     .string()

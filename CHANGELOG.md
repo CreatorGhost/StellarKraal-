@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Slow database queries exceeding `SLOW_QUERY_MS` are now logged with a parameterized statement and counted in the `db_slow_queries_total` metric ([#1695](https://github.com/Mystery-CLI/StellarKraal-/issues/1695)).
 - Horizon account lookups are now cached per account for 5 seconds, with an opt-out for post-transaction reads ([#1694](https://github.com/Mystery-CLI/StellarKraal-/issues/1694)).
 - A responsive dashboard metrics strip for active loans, total collateral value, and at-risk loans, with links to the corresponding detail views ([#1433](https://github.com/Mystery-CLI/StellarKraal-/issues/1433)).
 
