@@ -55,15 +55,32 @@ jobs:
             --target wasm32-unknown-unknown \
             --release
 
-      - name: Check WASM size (100 kB limit)
+      - name: Check WASM size
+        env:
+          # Maximum allowed optimized WASM size per contract, in bytes (100 kB).
+          WASM_SIZE_LIMIT: 102400
         run: |
-          for WASM in $(find target/wasm32-unknown-unknown/release -name "*.wasm" -not -name "*.d"); do
+          LIMIT="${WASM_SIZE_LIMIT:-102400}"
+          echo "| WASM artifact | Size (bytes) | Limit (bytes) |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| --- | --- | --- |" >> "$GITHUB_STEP_SUMMARY"
+          FOUND=0
+          FAILED=0
+          for WASM in $(find contracts -path "*/target/wasm32-unknown-unknown/release/*.wasm" -not -name "*.d"); do
+            FOUND=1
             SIZE=$(wc -c < "$WASM")
-            LIMIT=102400
             echo "WASM size: ${SIZE} bytes — ${WASM} (limit: ${LIMIT} bytes)"
+            echo "| ${WASM} | ${SIZE} | ${LIMIT} |" >> "$GITHUB_STEP_SUMMARY"
             if [ "$SIZE" -gt "$LIMIT" ]; then
-              echo "::error file=${WASM}::WASM binary exceeds 100 kB limit (${SIZE} bytes > ${LIMIT} bytes)"
-              exit 1
+              echo "::error file=${WASM}::WASM binary exceeds size limit (${SIZE} bytes > ${LIMIT} bytes)"
+              FAILED=1
             fi
           done
+          if [ "$FOUND" -eq 0 ]; then
+            echo "::error::No release WASM artifacts found under contracts/*/target/wasm32-unknown-unknown/release"
+            exit 1
+          fi
+          if [ "$FAILED" -ne 0 ]; then
+            echo "WASM size check failed"
+            exit 1
+          fi
           echo "All WASM size checks passed"
