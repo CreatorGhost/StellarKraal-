@@ -1,7 +1,6 @@
 import { Router, Request, Response } from 'express';
-import { Parser } from 'json2csv';
 import PDFDocument from 'pdfkit';
-import { loanService } from '../services/loanService';
+import { createCsvExportStream, createJsonExportStream, streamLoanRows } from '../services/loanExportService';
 
 const router = Router();
 
