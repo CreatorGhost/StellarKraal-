@@ -2,6 +2,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useReducedMotion } from 'framer-motion';
 import { healthColor } from '@/lib/design-tokens';
+import {
+  computeLiquidationPrice,
+  formatLiquidationPrice,
+  LTV_LIQUIDATION,
+} from '@/lib/loanCalculations';
 
 interface DataPoint {
   date: string;       // ISO date string
@@ -18,6 +23,10 @@ interface Props {
   value: number;          // current bps value (single-point mode)
   history?: DataPoint[];  // optional time-series for chart mode
   loading?: boolean;      // when true, renders skeleton placeholder
+  /** Outstanding debt, used to derive the liquidation price. */
+  outstanding?: number;
+  /** Liquidation threshold as a fraction (defaults to 0.8 = 80%). */
+  liquidationThreshold?: number;
 }
 
 function formatDate(iso: string) {
@@ -290,7 +299,13 @@ export function SkeletonHealthGauge() {
   );
 }
 
-export default function HealthGauge({ value, history, loading }: Props) {
+export default function HealthGauge({
+  value,
+  history,
+  loading,
+  outstanding,
+  liquidationThreshold = LTV_LIQUIDATION,
+}: Props) {
   if (loading) {
     return <SkeletonHealthGauge />;
   }
@@ -298,6 +313,14 @@ export default function HealthGauge({ value, history, loading }: Props) {
   const displayValue = (value / 10_000).toFixed(2);
   const color = healthColor(value);
   const label = value >= 15_000 ? 'Safe' : value >= 10_000 ? 'Warning' : 'Danger';
+
+  const liquidationPrice =
+    outstanding !== undefined
+      ? computeLiquidationPrice(outstanding, liquidationThreshold)
+      : null;
+  const liquidationPriceLabel =
+    liquidationPrice !== null ? formatLiquidationPrice(liquidationPrice) : null;
+  const thresholdPct = Math.round(liquidationThreshold * 100);
 
   const reducedMotion = useReducedMotion();
 

@@ -232,6 +232,44 @@ export function clamp(value: number, min: number, max: number): number {
 }
 
 /**
+ * Compute the liquidation price: the collateral value at which the position's
+ * health factor reaches 1.0 and the loan becomes liquidatable.
+ *
+ * Liquidation price = outstanding debt / liquidation threshold.
+ *
+ * Returns `0` when there is no outstanding debt (a debt-free position cannot be
+ * liquidated) and `Infinity` when the threshold is non-positive.
+ */
+export function computeLiquidationPrice(
+  outstandingBalance: number,
+  liquidationThreshold: number = LTV_LIQUIDATION,
+): number {
+  const threshold = Number.isFinite(liquidationThreshold) && liquidationThreshold > 0
+    ? liquidationThreshold
+    : LTV_LIQUIDATION;
+  if (!Number.isFinite(outstandingBalance) || outstandingBalance <= 0) {
+    return 0;
+  }
+  return outstandingBalance / threshold;
+}
+
+/**
+ * Format a liquidation price for display. Debt-free positions render as "—".
+ */
+export function formatLiquidationPrice(liquidationPrice: number): string {
+  if (!Number.isFinite(liquidationPrice)) {
+    return liquidationPrice > 0 ? '∞' : '—';
+  }
+  if (liquidationPrice <= 0) {
+    return '—';
+  }
+  return liquidationPrice.toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+/**
  * Format a health factor for display. Debt-free positions render as "∞".
  */
 export function formatHealthFactor(healthFactor: number): string {
