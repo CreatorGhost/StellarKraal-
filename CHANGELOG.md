@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Frontend CI now enforces a gzipped client JS bundle size budget and fails the build when it is exceeded ([#1725](https://github.com/teslims2/StellarKraal-/issues/1725)).
 - A responsive dashboard metrics strip for active loans, total collateral value, and at-risk loans, with links to the corresponding detail views ([#1433](https://github.com/Mystery-CLI/StellarKraal-/issues/1433)).
 
 ### Changed
