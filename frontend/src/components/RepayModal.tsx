@@ -41,11 +41,16 @@ export default function RepayModal({
   const { showSuccess, showError } = useToast();
   const dialogRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const reviewButtonRef = useRef<HTMLButtonElement>(null);
+  const backButtonRef = useRef<HTMLButtonElement>(null);
 
+  // Focus the heading on open, trap Tab inside the dialog and restore focus to
+  // the element that opened it on close — Issue #1454 / #1735.
   useDialogFocus({
     isOpen,
     containerRef: dialogRef,
     headingRef,
+    triggerRef: step === 'confirm' ? reviewButtonRef : step === 'form' ? backButtonRef : undefined,
     onEscape: () => handleClose(),
   });
 
@@ -260,6 +265,7 @@ export default function RepayModal({
             )}
 
             <button
+              ref={reviewButtonRef}
               type="button"
               onClick={handleReview}
               disabled={!isAmountValid}
@@ -301,6 +307,7 @@ export default function RepayModal({
             </div>
             <div className="flex gap-3">
               <button
+                ref={backButtonRef}
                 type="button"
                 onClick={() => setStep('form')}
                 disabled={isSubmitting}
