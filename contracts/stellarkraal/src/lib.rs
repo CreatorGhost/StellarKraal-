@@ -220,6 +220,9 @@ pub enum Error {
     InsufficientTwapData = 31,
     /// Requested amount exceeds per-collateral max LTV.
     ExceedsMaxLtv = 32,
+    /// Risk parameters are inconsistent: LTV must be strictly below the
+    /// liquidation threshold.
+    InvalidRiskParams = 33,
 }
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -772,6 +775,10 @@ impl StellarKraal {
         admin.require_auth();
         if threshold_bps == 0 || threshold_bps > 10_000 {
             return Err(Error::InvalidAmount);
+        }
+        let current_ltv: u32 = env.storage().instance().get(&LTV).unwrap_or(0);
+        if current_ltv >= threshold_bps {
+            return Err(Error::InvalidRiskParams);
         }
         let old_threshold: u32 = env.storage().instance().get(&LIQ_THR).unwrap_or(0);
         env.storage().instance().set(&LIQ_THR, &threshold_bps);
@@ -1901,6 +1908,11 @@ impl StellarKraal {
 
         if ltv_bps < 1000 || ltv_bps > 9000 {
             return Err(Error::InvalidAmount);
+        }
+
+        let current_threshold: u32 = env.storage().instance().get(&LIQ_THR).unwrap_or(0);
+        if ltv_bps >= current_threshold {
+            return Err(Error::InvalidRiskParams);
         }
 
         let old_ltv: u32 = env.storage().instance().get(&LTV).unwrap();
