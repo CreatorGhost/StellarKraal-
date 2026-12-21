@@ -323,12 +323,12 @@ v1Router.post(
   auditMiddleware,
   timeoutMiddleware(parseInt(config.TIMEOUT_WRITE_MS, 10)),
   (req: Request, res: Response) => {
-    const { url, encrypt } = req.body;
+    const { url, encrypt, events } = req.body;
     if (!url || typeof url !== 'string') {
       return res.status(400).json({ error: 'url is required' });
     }
     try {
-      return res.status(201).json(registerWebhook(url, encrypt === true));
+      return res.status(201).json(registerWebhook(url, encrypt === true, events));
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Failed to register webhook';
       return res.status(400).json({ error: message });

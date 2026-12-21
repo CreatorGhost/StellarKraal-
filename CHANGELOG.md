@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - A responsive dashboard metrics strip for active loans, total collateral value, and at-risk loans, with links to the corresponding detail views ([#1433](https://github.com/Mystery-CLI/StellarKraal-/issues/1433)).
+- Webhook subscribers can now choose which event types they receive; unsubscribed events are skipped and unknown event names are rejected at registration ([#1678](https://github.com/teslims2/StellarKraal-/issues/1678)).
 
 ### Changed
 - Replaced the phone-width hamburger navigation with four keyboard-accessible bottom tabs and iOS safe-area spacing ([#1088](https://github.com/Mystery-CLI/StellarKraal-/issues/1088)).

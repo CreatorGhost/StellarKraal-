@@ -1,5 +1,15 @@
 import crypto from "crypto";
 
+/** Known webhook event names. Subscriptions may only reference these. */
+export const WEBHOOK_EVENTS = [
+  "loan.approved",
+  "loan.activated",
+  "loan.repaid",
+  "loan.liquidated",
+] as const;
+
+export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
+
 export interface WebhookRegistration {
   id: string;
   url: string;
@@ -8,6 +18,37 @@ export interface WebhookRegistration {
   createdAt: number;
   /** Whether payloads are encrypted with AES-256-GCM. Defaults to false. */
   encrypt: boolean;
+  /** Event types this subscriber wants to receive. Empty means all events. */
+  events: WebhookEvent[];
+}
+
+/**
+ * Validate a list of subscribed event names.
+ *
+ * @throws Error if any name is not a known webhook event.
+ */
+export function validateEventNames(events: unknown): WebhookEvent[] {
+  if (events === undefined || events === null) {
+    return [];
+  }
+  if (!Array.isArray(events)) {
+    throw new Error("events must be an array of event names");
+  }
+  const unknown = events.filter(
+    (e) => typeof e !== "string" || !(WEBHOOK_EVENTS as readonly string[]).includes(e)
+  );
+  if (unknown.length > 0) {
+    throw new Error(`Unknown webhook event(s): ${unknown.join(", ")}`);
+  }
+  return Array.from(new Set(events as WebhookEvent[]));
+}
+
+/**
+ * Returns true when a subscriber should receive the given event.
+ * An empty subscription list means the subscriber receives every event.
+ */
+export function isSubscribedToEvent(reg: WebhookRegistration, event: string): boolean {
+  return reg.events.length === 0 || reg.events.includes(event as WebhookEvent);
 }
 
 export interface DeliveryLog {
@@ -116,7 +157,11 @@ export function decryptPayload(
  * @returns The registered webhook metadata including the one-time secret.
  * @throws Error if the URL is invalid or unsupported.
  */
-export function registerWebhook(url: string, encrypt = false): WebhookRegistration {
+export function registerWebhook(
+  url: string,
+  encrypt = false,
+  events: unknown = []
+): WebhookRegistration {
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -126,9 +171,17 @@ export function registerWebhook(url: string, encrypt = false): WebhookRegistrati
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
     throw new Error("Webhook URL must use http or https");
   }
+  const subscribedEvents = validateEventNames(events);
   const id = crypto.randomUUID();
   const secret = crypto.randomBytes(32).toString("hex");
-  const reg: WebhookRegistration = { id, url, secret, createdAt: Date.now(), encrypt };
+  const reg: WebhookRegistration = {
+    id,
+    url,
+    secret,
+    createdAt: Date.now(),
+    encrypt,
+    events: subscribedEvents,
+  };
   webhooks.set(id, reg);
   return reg;
 }
@@ -201,6 +254,9 @@ export async function fireWebhooks(event: string, payload: object): Promise<void
   const body = JSON.stringify({ event, payload, timestamp });
 
   for (const wh of webhooks.values()) {
+    if (!isSubscribedToEvent(wh, event)) {
+      continue;
+    }
     const signature = sign(body, wh.secret, timestamp);
     const log: DeliveryLog = {
       webhookId: wh.id,
