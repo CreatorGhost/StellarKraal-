@@ -62,6 +62,16 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cargo-build-target-
 
+      - name: Run clippy (stellarkraal)
+        run: |
+          cd contracts/stellarkraal
+          cargo clippy --all-targets -- -D warnings
+
+      - name: Run clippy (lottery)
+        run: |
+          cd contracts/lottery
+          cargo clippy --all-targets -- -D warnings
+
       - name: Build Soroban contract (release, stellarkraal)
         run: |
           cd contracts/stellarkraal

@@ -31,6 +31,20 @@ jobs:
       - name: Add wasm32 target
         run: rustup target add wasm32-unknown-unknown
 
+      - name: Run cargo clippy with -D warnings (stellarkraal)
+        run: |
+          cargo clippy \
+            --manifest-path contracts/stellarkraal/Cargo.toml \
+            --all-targets \
+            -- -D warnings
+
+      - name: Run cargo clippy with -D warnings (lottery)
+        run: |
+          cargo clippy \
+            --manifest-path contracts/lottery/Cargo.toml \
+            --all-targets \
+            -- -D warnings
+
       - name: Run Soroban contract tests (stellarkraal)
         run: |
           cargo test --manifest-path contracts/stellarkraal/Cargo.toml
