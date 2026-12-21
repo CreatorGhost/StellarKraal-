@@ -21,6 +21,7 @@ import { useI18n, SUPPORTED_LOCALES, type Locale } from "@/context/I18nContext";
 const LOCALE_META: Record<Locale, { flag: string; name: string; nativeName: string }> = {
   en: { flag: "🇬🇧", name: "English", nativeName: "English" },
   sw: { flag: "🇹🇿", name: "Kiswahili", nativeName: "Kiswahili" },
+  zu: { flag: "🇿🇦", name: "Zulu", nativeName: "isiZulu" },
 };
 
 // ── Component ─────────────────────────────────────────────────────────────────
