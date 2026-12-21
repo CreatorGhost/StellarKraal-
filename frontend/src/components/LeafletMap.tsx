@@ -16,6 +16,11 @@
 
 import { useEffect, useRef } from 'react';
 
+/**
+ * LeafletMap is loaded lazily via next/dynamic (ssr: false) from
+ * CollateralLocationSection so Leaflet stays out of the main bundle (#1723).
+ */
+
 interface Props {
   latitude: number;
   longitude: number;
