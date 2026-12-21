@@ -412,8 +412,7 @@ All CI runs via GitHub Actions. Here is every workflow and what it checks:
 |----------|---------|-------------|
 | `backend-ci.yml` | PR/push on `backend/**` | ESLint, TypeScript compile, Jest, generate alert rules, promtool validate |
 | `frontend-ci.yml` | PR/push on `frontend/**` | Contrast audit, type-check, ESLint, format check, Jest, build, Lighthouse (scores 80/90+) |
-| `contracts-ci.yml` | PR/push | cargo test, build WASM, verify size 100kB or less |
-| `rust-ci.yml` | PR/push on `contracts/**` | cargo build, cargo test, cargo fuzz (60s) |
+| `contracts-ci.yml` | PR/push on `contracts/**` | cargo test, build WASM, verify size 100kB or less, cargo fuzz (60s) |
 | `integration-tests.yml` | PR/push | Runs `*.integration.test.ts` with 60s timeout |
 
 ### Security and quality

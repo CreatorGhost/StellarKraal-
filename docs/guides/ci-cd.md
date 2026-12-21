@@ -14,8 +14,7 @@ All workflow files live in `.github/workflows/`.
 |---|---|---|
 | `backend-ci.yml` | Push/PR to `main` (paths: `backend/**`) | Install deps, ESLint, TypeScript compile, Jest unit tests, generate and validate Prometheus alert rules |
 | `frontend-ci.yml` | Push/PR to `main` (paths: `frontend/**`) | Install deps, contrast audit, type-check, ESLint, Prettier format check, Jest coverage, Next.js build, Lighthouse CI scores |
-| `contracts-ci.yml` | Push/PR to `main` | Rust toolchain setup, Soroban contract unit tests, release WASM build, 100 kB WASM size check |
-| `rust-ci.yml` | Push/PR to `main` (paths: `contracts/**`) | Soroban contract build + tests (with Cargo cache), `cargo-fuzz` on `interest_rate` for 60 s, uploads crash artifacts on failure |
+| `contracts-ci.yml` | Push/PR to `main` (paths: `contracts/**`) | Rust toolchain setup, Soroban contract unit tests, release WASM build, 100 kB WASM size check, `cargo-fuzz` on `interest_rate` for 60 s, uploads crash artifacts on failure |
 | `integration-tests.yml` | Push/PR to `main` | Backend Jest integration tests (`*.integration.test.ts`) run in-band with 60 s timeout, annotates PR with failures, uploads coverage |
 | `openapi-check.yml` | Push/PR to `main` (paths: routes, services, `openapi.json`) | Validates `backend/openapi.json` with Redocly, checks `info.version` matches `package.json`, probes all spec routes against a live backend instance |
 
@@ -82,7 +81,7 @@ rollback procedures, and common error resolutions — see
 flowchart TD
     PR[Open Pull Request] --> BackCI[backend-ci.yml\nLint + Test + Build]
     PR --> FrontCI[frontend-ci.yml\nLint + Test + Build + Lighthouse]
-    PR --> ContractsCI[contracts-ci.yml / rust-ci.yml\nRust tests + WASM build]
+    PR --> ContractsCI[contracts-ci.yml\nRust tests + WASM build + fuzz]
     PR --> IntegTest[integration-tests.yml\nBackend integration tests]
     PR --> OpenAPI[openapi-check.yml\nSpec validation]
     PR --> SecScan[secret-scan.yml\nGitleaks]
