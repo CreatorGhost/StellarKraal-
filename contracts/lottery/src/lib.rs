@@ -8,6 +8,9 @@
 //!   optional minimum-participants quorum
 //! - Entropy-based winner selection using a per-round nonce so every winner
 //!   draw is derived from a distinct hash (fixes #1252)
+//! - Unpredictable randomness: winners are drawn from a commit-reveal secret
+//!   mixed with host PRNG entropy (`env.prng()`), so the outcome cannot be
+//!   derived from public inputs alone (fixes #1649)
 //! - Participant list backed by indexed persistent storage (fixes #1253);
 //!   only a `u32` counter lives in instance storage, so the contract scales
 //!   beyond ~1 000 participants without hitting the 64 KB instance-storage cap
@@ -183,26 +186,35 @@ fn require_state(env: &Env, expected: LotteryState) -> Result<(), LotteryError> 
     Ok(())
 }
 
-/// Compute a deterministic hash over (secret, salt, ledger, round) to produce
-/// per-winner entropy.
+/// Compute per-winner entropy from the revealed commit-reveal secret, the
+/// committed salt, the commit ledger, the round nonce, and a fresh 32-byte
+/// value drawn from the host PRNG (`env.prng()`).
+///
+/// # Randomness source (#1649)
+/// The winner draw is **not** derivable from public inputs alone:
+/// - `secret` is hidden until `draw()` reveals it, and is bound to the
+///   pre-committed `sha256(secret || salt)`.
+/// - `prng_bytes` comes from `env.prng()`, which is seeded by the host from
+///   ledger/transaction entropy that is unavailable to callers before the
+///   draw executes.
 ///
 /// # Fix #1252
-/// `round_bytes` is now passed in so that every winner in a multi-winner draw
-/// receives a *distinct* hash, preventing identical entropy across rounds and
-/// eliminating the modulo-bias / winner-correlation that existed when only
-/// `ledger_bytes` varied.
+/// `round_bytes` is passed in so that every winner in a multi-winner draw
+/// receives a *distinct* hash, preventing identical entropy across winners.
 fn entropy_hash(
     env: &Env,
     secret: &Bytes,
     salt: &BytesN<32>,
     ledger_bytes: &[u8; 4],
     round_bytes: &[u8; 4],
+    prng_bytes: &BytesN<32>,
 ) -> BytesN<32> {
     let mut preimage = Bytes::new(env);
     preimage.extend_from_slice(secret.as_ref());
     preimage.extend_from_slice(salt.as_ref());
     preimage.extend_from_slice(ledger_bytes);
     preimage.extend_from_slice(round_bytes); // #1252: include round nonce
+    preimage.extend_from_slice(prng_bytes.as_ref()); // #1649: host PRNG entropy
     env.crypto().sha256(&preimage)
 }
 
@@ -424,6 +436,14 @@ impl LotteryContract {
 
     /// Reveal `secret` and draw winners.
     ///
+    /// ### Randomness source (#1649)
+    /// Each winner's entropy is `sha256(secret || salt || committed_ledger ||
+    /// winner_idx || prng_bytes)`, where `prng_bytes` is drawn from
+    /// `env.prng()`.  The secret is committed in advance via `commit_secret`
+    /// (commit-reveal), and the PRNG contributes host entropy that is not
+    /// observable before the draw executes, so no observer can predict or
+    /// derive the winners from public inputs alone.
+    ///
     /// ### Fix #1252
     /// Each iteration passes `round_bytes` (the 4-byte big-endian encoding of
     /// the winner index) into `entropy_hash`, ensuring every winner receives a
@@ -516,7 +536,17 @@ impl LotteryContract {
             // produces a different hash, preventing identical entropy across
             // winners in the same draw.
             let round_bytes = winner_idx.to_be_bytes();
-            let entropy = entropy_hash(&env, &secret, &salt, &ledger_bytes, &round_bytes);
+            // #1649: mix in host PRNG entropy so the outcome cannot be derived
+            // from public inputs (participants, ledger, committed hash) alone.
+            let prng_bytes: BytesN<32> = env.prng().gen();
+            let entropy = entropy_hash(
+                &env,
+                &secret,
+                &salt,
+                &ledger_bytes,
+                &round_bytes,
+                &prng_bytes,
+            );
             let idx = entropy_index(&entropy, remaining.len() as usize);
             let winner = remaining.get(idx as u32).unwrap();
             winners.push_back(winner.clone());
