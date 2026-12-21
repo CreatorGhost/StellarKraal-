@@ -13,8 +13,16 @@
     {
       "url": "/api",
       "description": "Unversioned (deprecated, redirects to /api/v1)"
+    },
+    {
+      "url": "/api",
+      "description": "API v2 (GraphQL)"
     }
   ],
+  "x-api-v2": {
+    "basePath": "/api/v2",
+    "description": "API v2 paths are documented relative to /api/v2 (see the /v2/* path entries)."
+  },
   "tags": [
     {
       "name": "auth",
@@ -51,6 +59,10 @@
     {
       "name": "settings",
       "description": "User preferences"
+    },
+    {
+      "name": "graphql",
+      "description": "GraphQL API v2"
     }
   ],
   "security": [
