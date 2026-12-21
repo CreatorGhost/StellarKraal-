@@ -7,6 +7,7 @@ import dynamic from 'next/dynamic';
 import Sparkline from '@/components/Sparkline';
 import ErrorState from '@/components/ErrorState';
 import DetailSkeleton from '@/components/DetailSkeleton';
+import ChartSkeleton from '@/components/ChartSkeleton';
 import Breadcrumb from '@/components/Breadcrumb';
 import CollateralLocationSection from '@/components/CollateralLocationSection';
 import LiquidationThresholdBadge from '@/components/LiquidationThresholdBadge';
@@ -17,7 +18,7 @@ const PriceChart = dynamic(
   () => import('@/components/PriceChart').then((m) => ({ default: m.PriceChart })),
   {
     ssr: false,
-    loading: () => <DetailSkeleton />,
+    loading: () => <ChartSkeleton height={160} label="Loading price chart" />,
   }
 );
 const TransactionHistory = dynamic(() => import('@/components/TransactionHistory'), {
@@ -27,7 +28,7 @@ const TransactionHistory = dynamic(() => import('@/components/TransactionHistory
 // Issue #1209: Recharts-based appraisal history chart — lazy loaded
 const AppraisalHistoryChart = dynamic(() => import('@/components/AppraisalHistoryChart'), {
   ssr: false,
-  loading: () => <DetailSkeleton />,
+  loading: () => <ChartSkeleton height={240} label="Loading appraisal history chart" />,
 });
 
 interface AppraisalEntry {
