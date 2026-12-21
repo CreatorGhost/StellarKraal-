@@ -38,6 +38,8 @@ import {
   setOriginationFeeBps,
   getProfile,
   updateProfile,
+  anonymizeProfile,
+  countActiveLoansForBorrower,
   type TransactionType,
   type CollateralStatus,
   type TransactionStatus,
@@ -2458,6 +2460,56 @@ app.patch(
     });
 
     res.json(profile);
+  })
+);
+
+/**
+ * DELETE /api/v1/profile
+ *
+ * Anonymize the authenticated user's off-chain PII while retaining on-chain
+ * references (wallet address, loans, collateral). Blocked while active loans
+ * exist. Writes an audit entry on success.
+ */
+app.delete(
+  '/api/v1/profile',
+  timeoutMiddleware(parseInt(config.TIMEOUT_WRITE_MS, 10)),
+  asyncHandler(async (req: Request, res: Response) => {
+    const user = (req as any).user as { publicKey?: string } | undefined;
+    if (!user?.publicKey) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+
+    const activeLoans = countActiveLoansForBorrower(user.publicKey);
+    if (activeLoans > 0) {
+      return res.status(409).json({
+        error: 'Active loans exist',
+        message: 'Account cannot be anonymized while active loans exist',
+        activeLoans,
+      });
+    }
+
+    const anonymized = anonymizeProfile(user.publicKey);
+    if (!anonymized) {
+      return res
+        .status(404)
+        .json({ error: 'Not found', message: 'No profile exists for this user yet' });
+    }
+
+    insertAuditEntry({
+      userId: user.publicKey,
+      action: 'profile.anonymize',
+      resource: 'profile',
+      resourceId: user.publicKey,
+      requestBody: redact({ anonymized: true }),
+      ip: req.ip,
+    });
+
+    auditLogger.info('profile.anonymize', {
+      requestId: (req as any).requestId,
+      userId: user.publicKey,
+    });
+
+    res.json(anonymized);
   })
 );
 
