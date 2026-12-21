@@ -246,6 +246,8 @@ pub enum Error {
     InvalidRiskParams = 33,
     /// Loan is past its `due_ledger` deadline; extensions are not allowed.
     LoanPastDue = 34,
+    /// Requested loan would exceed the protocol-level borrow cap for the animal type.
+    BorrowCapExceeded = 35,
 }
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -430,6 +432,10 @@ pub enum DataKey {
     LastLoanRequest(Address),
     /// A single entry in the TWAP ring buffer, indexed by slot position.
     TwapSlot(u32),
+    /// Protocol-level maximum outstanding debt per animal type (#1637).
+    BorrowCap(Symbol),
+    /// Current outstanding debt per animal type (#1637).
+    OutstandingByType(Symbol),
 }
 
 // ── Contract ─────────────────────────────────────────────────────────────────
@@ -749,6 +755,50 @@ impl StellarKraal {
         Ok(())
     }
 
+    // ── set_borrow_cap ────────────────────────────────────────────────────
+    /// Set the protocol-level maximum outstanding debt for an animal type.
+    pub fn set_borrow_cap(
+        env: Env,
+        admin: Address,
+        animal_type: Symbol,
+        cap: i128,
+    ) -> Result<(), Error> {
+        Self::assert_initialized(&env)?;
+        Self::assert_admin(&env, &admin)?;
+        admin.require_auth();
+        if cap <= 0 {
+            return Err(Error::InvalidAmount);
+        }
+        env.storage()
+            .persistent()
+            .set(&DataKey::BorrowCap(animal_type.clone()), &cap);
+        env.events()
+            .publish((symbol_short!("Admin"), symbol_short!("BorrowCap")), (animal_type, cap));
+        Ok(())
+    }
+
+    // ── get_borrow_cap ────────────────────────────────────────────────────
+    /// Return the configured borrow cap for an animal type, or `0` if unset.
+    pub fn get_borrow_cap(env: Env, animal_type: Symbol) -> Result<i128, Error> {
+        Self::assert_initialized(&env)?;
+        Ok(env
+            .storage()
+            .persistent()
+            .get::<_, i128>(&DataKey::BorrowCap(animal_type))
+            .unwrap_or(0))
+    }
+
+    // ── get_outstanding_by_type ───────────────────────────────────────────
+    /// Return the current outstanding debt tracked for an animal type.
+    pub fn get_outstanding_by_type(env: Env, animal_type: Symbol) -> Result<i128, Error> {
+        Self::assert_initialized(&env)?;
+        Ok(env
+            .storage()
+            .persistent()
+            .get::<_, i128>(&DataKey::OutstandingByType(animal_type))
+            .unwrap_or(0))
+    }
+
     pub fn set_min_collateral_value(
         env: Env,
         admin: Address,
@@ -1003,6 +1053,7 @@ impl StellarKraal {
         }
 
         let mut total_collateral_value: i128 = 0;
+        let mut animal_types: Vec<Symbol> = Vec::new(&env);
         for col_id in collateral_ids.iter() {
             let collateral: CollateralRecord = env
                 .storage()
@@ -1015,6 +1066,9 @@ impl StellarKraal {
             total_collateral_value = total_collateral_value
                 .checked_add(collateral.appraised_value)
                 .ok_or(Error::InvalidAmount)?;
+            if !animal_types.contains(&collateral.animal_type) {
+                animal_types.push_back(collateral.animal_type.clone());
+            }
 
             // ── Per-collateral-type max LTV check (#1044) ───────────────
             // If a max LTV is configured for this animal type, ensure the
@@ -1060,6 +1114,27 @@ impl StellarKraal {
             return Err(Error::InsufficientCollateral);
         }
 
+        // ── Protocol-level borrow cap per animal type (#1637) ───────────
+        for animal_type in animal_types.iter() {
+            if let Some(cap) = env
+                .storage()
+                .persistent()
+                .get::<_, i128>(&DataKey::BorrowCap(animal_type.clone()))
+            {
+                let outstanding: i128 = env
+                    .storage()
+                    .persistent()
+                    .get(&DataKey::OutstandingByType(animal_type.clone()))
+                    .unwrap_or(0);
+                let projected = outstanding
+                    .checked_add(amount)
+                    .ok_or(Error::ArithmeticOverflow)?;
+                if projected > cap {
+                    return Err(Error::BorrowCapExceeded);
+                }
+            }
+        }
+
         let orig_fee_bps: u32 = env.storage().instance().get(&ORIG_FEE).unwrap();
         let fee = amount.checked_mul(orig_fee_bps as i128).ok_or(Error::InvalidAmount)? / 10_000;
         let disbursement = amount.checked_sub(fee).ok_or(Error::InvalidAmount)?;
@@ -1083,6 +1158,26 @@ impl StellarKraal {
         };
         env.storage().persistent().set(&DataKey::Loan(loan_id), &loan);
         env.storage().persistent().extend_ttl(&DataKey::Loan(loan_id), PERSISTENT_TTL_THRESHOLD, PERSISTENT_TTL_LEDGERS);
+
+        // Track outstanding debt per animal type (#1637).
+        for animal_type in animal_types.iter() {
+            let outstanding: i128 = env
+                .storage()
+                .persistent()
+                .get(&DataKey::OutstandingByType(animal_type.clone()))
+                .unwrap_or(0);
+            let updated = outstanding
+                .checked_add(amount)
+                .ok_or(Error::ArithmeticOverflow)?;
+            env.storage()
+                .persistent()
+                .set(&DataKey::OutstandingByType(animal_type.clone()), &updated);
+            env.storage().persistent().extend_ttl(
+                &DataKey::OutstandingByType(animal_type.clone()),
+                PERSISTENT_TTL_THRESHOLD,
+                PERSISTENT_TTL_LEDGERS,
+            );
+        }
 
         for col_id in collateral_ids.iter() {
             let mut col: CollateralRecord = env
@@ -1206,6 +1301,12 @@ impl StellarKraal {
         if loan.outstanding == 0 && loan.interest_accrued == 0 {
             loan.status = LoanStatus::Repaid;
         }
+
+        // Reduce tracked outstanding debt per animal type (#1637).
+        if principal_paid > 0 {
+            Self::reduce_outstanding_by_type(&env, &loan, principal_paid)?;
+        }
+
         env.storage().persistent().set(&DataKey::Loan(loan_id), &loan);
         env.storage().persistent().extend_ttl(&DataKey::Loan(loan_id), PERSISTENT_TTL_THRESHOLD, PERSISTENT_TTL_LEDGERS);
 
@@ -1403,6 +1504,9 @@ impl StellarKraal {
         } else {
             0
         };
+
+        // Reduce tracked outstanding debt per animal type (#1637).
+        Self::reduce_outstanding_by_type(&env, &loan, repay_amount)?;
 
         let borrower = loan.borrower.clone();
         env.storage().persistent().set(&DataKey::Loan(loan_id), &loan);
@@ -2891,6 +2995,43 @@ impl StellarKraal {
     fn assert_not_paused(env: &Env) -> Result<(), Error> {
         if Self::is_paused_raw(env) {
             return Err(Error::ContractPaused);
+        }
+        Ok(())
+    }
+
+    /// Reduce the tracked outstanding debt for each animal type backing `loan`.
+    fn reduce_outstanding_by_type(env: &Env, loan: &LoanRecord, amount: i128) -> Result<(), Error> {
+        if amount <= 0 {
+            return Ok(());
+        }
+        let mut seen: Vec<Symbol> = Vec::new(env);
+        for col_id in loan.collateral_ids.iter() {
+            let collateral: CollateralRecord = match env
+                .storage()
+                .persistent()
+                .get(&DataKey::Collateral(col_id))
+            {
+                Some(c) => c,
+                None => continue,
+            };
+            if seen.contains(&collateral.animal_type) {
+                continue;
+            }
+            seen.push_back(collateral.animal_type.clone());
+            let outstanding: i128 = env
+                .storage()
+                .persistent()
+                .get(&DataKey::OutstandingByType(collateral.animal_type.clone()))
+                .unwrap_or(0);
+            let updated = outstanding.saturating_sub(amount).max(0);
+            env.storage()
+                .persistent()
+                .set(&DataKey::OutstandingByType(collateral.animal_type.clone()), &updated);
+            env.storage().persistent().extend_ttl(
+                &DataKey::OutstandingByType(collateral.animal_type.clone()),
+                PERSISTENT_TTL_THRESHOLD,
+                PERSISTENT_TTL_LEDGERS,
+            );
         }
         Ok(())
     }
