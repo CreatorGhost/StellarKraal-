@@ -68,8 +68,7 @@ rollback procedures, and common error resolutions — see
 
 | Workflow file | Trigger | Purpose |
 |---|---|---|
-| `uptime.yml` | Every minute (cron), manual dispatch | Upptime uptime monitoring; writes status to repo, opens GitHub issues, sends Slack/email alerts on downtime |
-| `uptime-static.yml` | Push to `main` | Regenerates and deploys the static Upptime status page |
+| `uptime.yml` | Every minute (cron), push to `main`, manual dispatch | Upptime uptime monitoring and static status page generation, run as a matrix of targets (`monitors`, `static-site`); writes status to repo, opens GitHub issues, sends Slack/email alerts on downtime |
 | `db-sync.yml` | Scheduled / manual | Database synchronisation job |
 | `validate-env-example.yml` | PR/push (paths: `config.ts`, `.env.example`) | Runs `scripts/validate-env-example.js` to confirm every env var required by `backend/src/config.ts` is present in `.env.example` |
 
