@@ -79,6 +79,28 @@ const metricRules: Rule[] = [
     runbook: `${GRAFANA_BASE}/d/${DASHBOARD_UID}`,
     dashboard: grafanaLink("DbPoolExhaustion"),
   },
+  {
+    alert: "WebhookDlqFailures",
+    expr: "increase(stellarkraal_webhook_dlq_total[15m]) > 0 or stellarkraal_webhook_dlq_size > 10",
+    for: "5m",
+    severity: "warning",
+    summary: "Webhook deliveries are landing in the dead-letter queue",
+    description:
+      "{{ $value }} webhook deliveries exhausted retries and entered the DLQ in the last 15 minutes.",
+    runbook: "https://github.com/teslims2/StellarKraal-/blob/main/docs/runbooks/webhook-dlq.md",
+    dashboard: grafanaLink("WebhookDlqFailures"),
+  },
+  {
+    alert: "OraclePriceStale",
+    expr: "stellarkraal_oracle_price_age_seconds > 3600",
+    for: "5m",
+    severity: "warning",
+    summary: "Oracle price for {{ $labels.asset }} is stale",
+    description:
+      "The latest oracle price for {{ $labels.asset }} is {{ $value | humanizeDuration }} old (threshold: 1h).",
+    runbook: "https://github.com/teslims2/StellarKraal-/blob/main/docs/runbooks/oracle-staleness.md",
+    dashboard: grafanaLink("OraclePriceStale"),
+  },
 ];
 
 const appRules: Rule[] = Object.values(rules).map((rule) => {

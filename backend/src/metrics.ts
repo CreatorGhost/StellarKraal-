@@ -259,3 +259,52 @@ export async function timeContractRpc<T>(method: string, fn: () => Promise<T>): 
     throw err;
   }
 }
+
+// ── Webhook DLQ & Oracle staleness metrics ────────────────────────────────────
+
+/**
+ * Total number of webhook deliveries moved to the dead-letter queue after
+ * exhausting all retry attempts.
+ * Labels: webhook_id
+ */
+export const stellarkraalWebhookDlqTotal = new Counter({
+  name: "stellarkraal_webhook_dlq_total",
+  help: "Total number of webhook deliveries moved to the dead-letter queue",
+  labelNames: ["webhook_id"] as const,
+  registers: [registry],
+});
+
+/**
+ * Current number of entries in the webhook dead-letter queue.
+ */
+export const stellarkraalWebhookDlqSize = new Gauge({
+  name: "stellarkraal_webhook_dlq_size",
+  help: "Current number of entries in the webhook dead-letter queue",
+  registers: [registry],
+});
+
+/**
+ * Age in seconds of the most recently observed oracle price, labelled by asset.
+ * Labels: asset
+ */
+export const stellarkraalOraclePriceAgeSeconds = new Gauge({
+  name: "stellarkraal_oracle_price_age_seconds",
+  help: "Age in seconds of the most recently observed oracle price",
+  labelNames: ["asset"] as const,
+  registers: [registry],
+});
+
+/** Record a webhook delivery that exhausted retries and entered the DLQ. */
+export function recordWebhookDlqFailure(webhookId: string): void {
+  stellarkraalWebhookDlqTotal.inc({ webhook_id: webhookId });
+}
+
+/** Set the current webhook DLQ depth. */
+export function setWebhookDlqSize(size: number): void {
+  stellarkraalWebhookDlqSize.set(size);
+}
+
+/** Record the age (seconds) of the latest oracle price for an asset. */
+export function recordOraclePriceAge(asset: string, ageSeconds: number): void {
+  stellarkraalOraclePriceAgeSeconds.set({ asset }, ageSeconds);
+}

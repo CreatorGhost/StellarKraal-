@@ -20,6 +20,7 @@ import {
 } from "@stellar/stellar-sdk";
 import { getCachedTwapPrice, TWAP_CACHE_TTL_SECONDS } from "../utils/twapCache";
 import { fireAlert } from "../utils/alerting";
+import { recordOraclePriceAge } from "../metrics";
 import { config } from "../config";
 import logger from "../utils/logger";
 
@@ -189,6 +190,7 @@ export class OracleService {
     const nowSeconds = Math.floor(Date.now() / 1_000);
     const ageSeconds = nowSeconds - data.last_update;
     const isFresh = ageSeconds <= this.stalenessThresholdSeconds;
+    recordOraclePriceAge(asset, ageSeconds);
 
     if (!isFresh) {
       logger.warn("OracleService: stale price detected", {
