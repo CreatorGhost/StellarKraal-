@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Dashboard portfolio data now uses the borrower-scoped aggregate endpoint, and owner collateral loading uses the supported owner filter.
 
 ### Security
+- Webhook deliveries now sign `timestamp.body` and send an `X-StellarKraal-Timestamp` header so receivers can reject replayed payloads ([#1676](https://github.com/teslims2/StellarKraal-/issues/1676)).
 - Configured Helmet with a restrictive Content-Security-Policy, clickjacking and MIME-sniffing protections, production-only one-year HSTS, and removal of server fingerprinting headers ([#1434](https://github.com/Mystery-CLI/StellarKraal-/issues/1434)).
 
 ## [1.0.0] - 2024-01-15

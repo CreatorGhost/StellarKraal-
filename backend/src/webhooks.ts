@@ -108,7 +108,7 @@ export function decryptPayload(
  * on every incoming delivery:
  *
  * ```
- * const expected = "sha256=" + createHmac("sha256", secret).update(rawBody).digest("hex");
+ * const expected = "sha256=" + createHmac("sha256", secret).update(`${timestamp}.${rawBody}`).digest("hex");
  * const trusted  = timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
  * ```
  *
@@ -164,12 +164,19 @@ export function getDeliveryLogs(): DeliveryLog[] {
 /**
  * Compute the HMAC-SHA256 signature for a webhook payload.
  *
- * @param payload - Raw JSON string to sign.
- * @param secret  - Per-webhook secret returned at registration time.
+ * The signed message is `${timestamp}.${payload}` so receivers can reject
+ * replayed deliveries by enforcing a timestamp tolerance (recommended 5 min).
+ *
+ * @param payload   - Raw JSON string to sign.
+ * @param secret    - Per-webhook secret returned at registration time.
+ * @param timestamp - Unix epoch milliseconds sent in `X-StellarKraal-Timestamp`.
  * @returns Signature string in the format `sha256=<hex>`.
  */
-function sign(payload: string, secret: string): string {
-  return "sha256=" + crypto.createHmac("sha256", secret).update(payload).digest("hex");
+function sign(payload: string, secret: string, timestamp: number): string {
+  return (
+    "sha256=" +
+    crypto.createHmac("sha256", secret).update(`${timestamp}.${payload}`).digest("hex")
+  );
 }
 
 /**
@@ -179,18 +186,22 @@ function sign(payload: string, secret: string): string {
  * `auth_tag` fields instead of a plain `payload`.
  *
  * Each delivery includes an `X-StellarKraal-Signature` header containing
- * `sha256=<hex>` computed with the per-webhook secret. Receivers should verify
- * this header before processing the payload (see {@link registerWebhook}).
+ * `sha256=<hex>` computed with the per-webhook secret over
+ * `${timestamp}.${body}`, plus an `X-StellarKraal-Timestamp` header carrying
+ * the Unix epoch milliseconds used in the signature. Receivers should verify
+ * the signature and reject deliveries whose timestamp is older than 5 minutes
+ * (see {@link registerWebhook}).
  *
  * @param event - The webhook event name.
  * @param payload - Payload object to send in the webhook body.
  * @returns A promise that resolves once delivery attempts are scheduled.
  */
 export async function fireWebhooks(event: string, payload: object): Promise<void> {
-  const body = JSON.stringify({ event, payload, timestamp: Date.now() });
+  const timestamp = Date.now();
+  const body = JSON.stringify({ event, payload, timestamp });
 
   for (const wh of webhooks.values()) {
-    const signature = sign(body, wh.secret);
+    const signature = sign(body, wh.secret, timestamp);
     const log: DeliveryLog = {
       webhookId: wh.id,
       event,
@@ -201,7 +212,7 @@ export async function fireWebhooks(event: string, payload: object): Promise<void
       deliveredAt: null,
     };
     deliveryLogs.push(log);
-    deliver(wh.url, body, signature, log);
+    deliver(wh.url, body, signature, timestamp, log);
   }
 }
 
@@ -209,6 +220,7 @@ async function deliver(
   url: string,
   body: string,
   signature: string,
+  timestamp: number,
   log: DeliveryLog,
   attempt = 0
 ): Promise<void> {
@@ -220,6 +232,7 @@ async function deliver(
       headers: {
         "Content-Type": "application/json",
         "X-StellarKraal-Signature": signature,
+        "X-StellarKraal-Timestamp": String(timestamp),
       },
       body,
     });
@@ -236,6 +249,6 @@ async function deliver(
 
   if (attempt + 1 < MAX_ATTEMPTS) {
     const delay = Math.pow(2, attempt) * 1000; // exponential backoff
-    setTimeout(() => deliver(url, body, signature, log, attempt + 1), delay);
+    setTimeout(() => deliver(url, body, signature, timestamp, log, attempt + 1), delay);
   }
 }
