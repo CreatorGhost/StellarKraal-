@@ -54,6 +54,27 @@ pub fn compute_interest_accrual(
         .checked_div(10_000i128 * 31_536_000i128)
 }
 
+/// Accrue interest on a loan record up to `now`, returning the updated record.
+///
+/// Interest is computed from `loan.outstanding` over the elapsed time since
+/// `loan.last_interest_time` and added to `loan.interest_accrued`. The
+/// `last_interest_time` cursor is advanced to `now` so that repeated calls
+/// (e.g. repay followed by extend) never double-count the same interval.
+///
+/// Returns `None` if the arithmetic would overflow.
+pub fn accrue_loan(loan: &LoanRecord, rate_bps: u32, now: u64) -> Option<LoanRecord> {
+    let mut updated = loan.clone();
+    if now <= updated.last_interest_time {
+        return Some(updated);
+    }
+    let elapsed = now - updated.last_interest_time;
+    if let Some(interest) = compute_interest_accrual(updated.outstanding, rate_bps, elapsed) {
+        updated.interest_accrued = updated.interest_accrued.checked_add(interest)?;
+    }
+    updated.last_interest_time = now;
+    Some(updated)
+}
+
 // ── Storage keys ────────────────────────────────────────────────────────────
 const ADMIN: Symbol = symbol_short!("ADMIN");
 const ORACLE: Symbol = symbol_short!("ORACLE");
