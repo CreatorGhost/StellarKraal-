@@ -22,6 +22,7 @@ import {
   scValToNative,
 } from "@stellar/stellar-sdk";
 import { rpcClient } from "../utils/rpcClient";
+import { jobDurationSeconds } from "../metrics";
 
 const NETWORK_PASSPHRASE =
   config.NEXT_PUBLIC_NETWORK === "mainnet" ? Networks.PUBLIC : Networks.TESTNET;
@@ -46,6 +47,12 @@ const CRIT_THRESHOLD = parseInt(config.HEALTH_FACTOR_CRIT, 10);
 // Per-loan cooldown map keyed by `${loanId}:${level}`.
 const alertCooldowns = new Map<string, number>();
 
+// Last alert level fired per loan, used to deduplicate alerts per threshold crossing.
+const lastAlertLevel = new Map<string, "warning" | "critical">();
+
+// Guards against overlapping runs of the scheduled job.
+let runInProgress = false;
+
 /**
  * Returns true if a cooldown entry for this key is still active.
  * @param key - `${loanId}:warning` or `${loanId}:critical`
@@ -63,8 +70,11 @@ function isOnCooldown(key: string): boolean {
  */
 async function maybeAlert(loanId: string, level: "warning" | "critical", hf: number): Promise<void> {
   const key = `${loanId}:${level}`;
+  // Deduplicate per threshold crossing: only alert when the level changes.
+  if (lastAlertLevel.get(loanId) === level) return;
   if (isOnCooldown(key)) return;
   alertCooldowns.set(key, Date.now());
+  lastAlertLevel.set(loanId, level);
 
   const rule = {
     id: `health_factor_${level}_${loanId}`,
@@ -225,6 +235,9 @@ export async function evaluateHealthFactors(options: {
       await maybeAlert(loan.id, "critical", hf);
     } else if (hf < WARN_THRESHOLD) {
       await maybeAlert(loan.id, "warning", hf);
+    } else {
+      // Health factor recovered above all thresholds — reset crossing state.
+      lastAlertLevel.delete(loan.id);
     }
   }
 
@@ -234,8 +247,30 @@ export async function evaluateHealthFactors(options: {
 }
 
 export async function runHealthFactorJob(): Promise<number> {
-  const result = await evaluateHealthFactors();
-  return result.updated;
+  if (runInProgress) {
+    logger.warn("healthFactorJob: previous run still in progress; skipping");
+    jobDurationSeconds.observe({ job: "health_factor", status: "skipped" }, 0);
+    return 0;
+  }
+
+  runInProgress = true;
+  const start = Date.now();
+  try {
+    const result = await evaluateHealthFactors();
+    jobDurationSeconds.observe(
+      { job: "health_factor", status: "success" },
+      (Date.now() - start) / 1000
+    );
+    return result.updated;
+  } catch (err) {
+    jobDurationSeconds.observe(
+      { job: "health_factor", status: "error" },
+      (Date.now() - start) / 1000
+    );
+    throw err;
+  } finally {
+    runInProgress = false;
+  }
 }
 
 /**
@@ -275,6 +310,7 @@ export function scheduleHealthFactorJob(): ScheduledTask {
 /** Exported for testing only — clears the per-loan alert cooldown map. */
 export function _resetAlertCooldowns(): void {
   alertCooldowns.clear();
+  lastAlertLevel.clear();
 }
 
 // Re-export the centralized formula so existing importers keep working.

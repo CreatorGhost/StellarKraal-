@@ -28,40 +28,196 @@ export interface MappedContractError {
  */
 export const SOROBAN_ERROR_MAP: Record<number, MappedContractError> = {
   1: {
-    statusCode: 400,
-    code: 'CONTRACT_INVALID_ARGUMENT',
-    message: 'Contract invocation received an invalid argument',
-    retryable: false,
+    statusCode: 502,
+    code: 'CONTRACT_NOT_INITIALIZED',
+    message: 'Contract is not initialized',
+    retryable: true,
   },
   2: {
-    statusCode: 400,
-    code: 'CONTRACT_INSUFFICIENT_BALANCE',
-    message: 'Insufficient balance for contract operation',
-    retryable: false,
+    statusCode: 502,
+    code: 'CONTRACT_ALREADY_INITIALIZED',
+    message: 'Contract is already initialized',
+    retryable: true,
   },
   3: {
     statusCode: 403,
-    code: 'CONTRACT_UNAUTHORIZED',
-    message: 'Contract operation is not authorized',
+    code: 'UNAUTHORIZED',
+    message: 'Unauthorized: caller does not have the required permissions',
     retryable: false,
   },
   4: {
-    statusCode: 404,
-    code: 'CONTRACT_NOT_FOUND',
-    message: 'Requested contract resource was not found',
+    statusCode: 400,
+    code: 'INSUFFICIENT_COLLATERAL',
+    message: 'Insufficient collateral: loan amount exceeds the maximum allowed by the LTV ratio',
     retryable: false,
   },
   5: {
-    statusCode: 409,
-    code: 'CONTRACT_STATE_CONFLICT',
-    message: 'Contract state conflict prevented the operation',
+    statusCode: 404,
+    code: 'LOAN_NOT_FOUND',
+    message: 'Loan not found',
     retryable: false,
   },
   6: {
-    statusCode: 429,
-    code: 'CONTRACT_RATE_LIMITED',
-    message: 'Contract operation was rate limited',
+    statusCode: 404,
+    code: 'COLLATERAL_NOT_FOUND',
+    message: 'Collateral not found',
+    retryable: false,
+  },
+  7: {
+    statusCode: 400,
+    code: 'HEALTH_FACTOR_SAFE',
+    message: 'Health factor is safe: loan is not eligible for liquidation',
+    retryable: false,
+  },
+  8: {
+    statusCode: 400,
+    code: 'INVALID_AMOUNT',
+    message: 'Invalid amount: value must be positive and must not cause overflow',
+    retryable: false,
+  },
+  9: {
+    statusCode: 409,
+    code: 'LOAN_ALREADY_CLOSED',
+    message: 'Loan is already closed',
+    retryable: false,
+  },
+  10: {
+    statusCode: 400,
+    code: 'INVALID_FEE_RATE',
+    message: 'Invalid fee rate: rate exceeds the protocol maximum of 5%',
+    retryable: false,
+  },
+  11: {
+    statusCode: 400,
+    code: 'EXCEEDS_CLOSE_FACTOR',
+    message: 'Exceeds close factor: repay amount is above the close-factor cap',
+    retryable: false,
+  },
+  12: {
+    statusCode: 400,
+    code: 'INVALID_CLOSE_FACTOR',
+    message: 'Invalid close factor: value must be between 1 and 10 000 bps',
+    retryable: false,
+  },
+  13: {
+    statusCode: 503,
+    code: 'CONTRACT_PAUSED',
+    message: 'Contract is paused — new operations are temporarily disabled',
     retryable: true,
+  },
+  14: {
+    statusCode: 409,
+    code: 'ORACLE_ALREADY_REGISTERED',
+    message: 'Oracle is already registered',
+    retryable: false,
+  },
+  15: {
+    statusCode: 409,
+    code: 'ORACLE_LIMIT_REACHED',
+    message: 'Oracle limit reached: maximum number of oracles has been registered',
+    retryable: false,
+  },
+  16: {
+    statusCode: 404,
+    code: 'ORACLE_NOT_FOUND',
+    message: 'Oracle not found',
+    retryable: false,
+  },
+  17: {
+    statusCode: 502,
+    code: 'INSUFFICIENT_ORACLE_QUORUM',
+    message: 'Insufficient oracle quorum: not enough valid price submissions',
+    retryable: true,
+  },
+  18: {
+    statusCode: 400,
+    code: 'INVALID_PRICE',
+    message: 'Invalid price: price value is out of bounds or otherwise invalid',
+    retryable: false,
+  },
+  19: {
+    statusCode: 400,
+    code: 'NOT_PAUSED',
+    message: 'Contract is not paused',
+    retryable: false,
+  },
+  20: {
+    statusCode: 502,
+    code: 'REENTRANCY_GUARD',
+    message: 'Reentrancy guard: another call is already in progress',
+    retryable: true,
+  },
+  21: {
+    statusCode: 400,
+    code: 'ALREADY_PAUSED',
+    message: 'Contract is already paused',
+    retryable: false,
+  },
+  22: {
+    statusCode: 500,
+    code: 'ARITHMETIC_OVERFLOW',
+    message: 'Arithmetic overflow detected',
+    retryable: true,
+  },
+  23: {
+    statusCode: 403,
+    code: 'LIQUIDATOR_NOT_WHITELISTED',
+    message: 'Caller is not on the approved liquidator whitelist',
+    retryable: false,
+  },
+  24: {
+    statusCode: 400,
+    code: 'NO_UPGRADE_PENDING',
+    message: 'No upgrade pending: propose an upgrade before executing',
+    retryable: false,
+  },
+  25: {
+    statusCode: 400,
+    code: 'TIMELOCK_NOT_ELAPSED',
+    message: 'Timelock not elapsed: 24-hour upgrade delay has not passed',
+    retryable: false,
+  },
+  26: {
+    statusCode: 400,
+    code: 'ORACLE_REQUIRED',
+    message: 'Oracle required: cannot remove the last oracle while active loans exist',
+    retryable: false,
+  },
+  27: {
+    statusCode: 400,
+    code: 'COLLATERAL_VALUE_TOO_LOW',
+    message: 'Collateral appraised value is below the protocol minimum',
+    retryable: false,
+  },
+  28: {
+    statusCode: 409,
+    code: 'COOLDOWN_ACTIVE',
+    message: 'Another loan request was made too recently (cooldown period active)',
+    retryable: false,
+  },
+  29: {
+    statusCode: 400,
+    code: 'EXTENSION_DENIED',
+    message: 'The loan health factor is below the safe extension threshold',
+    retryable: false,
+  },
+  30: {
+    statusCode: 409,
+    code: 'EXTENSION_LIMIT_REACHED',
+    message: 'The loan has reached the configured extension limit',
+    retryable: false,
+  },
+  31: {
+    statusCode: 502,
+    code: 'INSUFFICIENT_TWAP_DATA',
+    message: 'Insufficient TWAP data points to compute a reliable average',
+    retryable: true,
+  },
+  32: {
+    statusCode: 400,
+    code: 'EXCEEDS_MAX_LTV',
+    message: 'Requested amount exceeds per-collateral max LTV',
+    retryable: false,
   },
 };
 
@@ -87,7 +243,10 @@ export function extractContractErrorCode(rawError: unknown): number | undefined 
   }
 
   if (typeof rawError === 'string') {
-    const match = rawError.match(/contract\s*error[:\s]*(\d+)/i) ?? rawError.match(/\bcode[:\s]*(\d+)/i);
+    const match =
+      rawError.match(/Error\(Contract,\s*#(\d+)\)/) ??
+      rawError.match(/contract\s*error[:\s]*(\d+)/i) ??
+      rawError.match(/\bcode[:\s]*(\d+)/i);
     return match ? Number(match[1]) : undefined;
   }
 
@@ -162,6 +321,27 @@ export function isTransientRpcError(rawError: unknown): boolean {
     lowered.includes('502') ||
     lowered.includes('429')
   );
+}
+
+/**
+ * Convert a raw Soroban RPC error into a human-readable Error.
+ *
+ * If the error message contains a contract error code, it is replaced with
+ * the corresponding description from {@link SOROBAN_ERROR_MAP}.
+ * Unknown codes produce "Contract error code N" so callers always get a
+ * meaningful string rather than a raw numeric code.
+ *
+ * Non-contract errors are returned unchanged.
+ */
+export function mapSorobanError(err: unknown): Error {
+  const message = err instanceof Error ? err.message : String(err);
+  const match = /Error\(Contract,\s*#(\d+)\)/.exec(message);
+  if (match) {
+    const code = parseInt(match[1], 10);
+    const description = SOROBAN_ERROR_MAP[code]?.message ?? `Contract error code ${code}`;
+    return new Error(description);
+  }
+  return err instanceof Error ? err : new Error(message);
 }
 
 export const MAX_RPC_RETRY_ATTEMPTS = 3;

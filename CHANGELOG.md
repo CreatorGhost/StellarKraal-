@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Dashboard portfolio data now uses the borrower-scoped aggregate endpoint, and owner collateral loading uses the supported owner filter.
 - Updating the loan-to-value ratio or liquidation threshold now rejects configurations where LTV is not strictly below the liquidation threshold, returning `InvalidRiskParams` ([#1631](https://github.com/Mystery-CLI/StellarKraal-/issues/1631)).
 - Loan extension requests are now rejected for past-due loans, returning `LoanPastDue` ([#1643](https://github.com/Mystery-CLI/StellarKraal-/issues/1643)).
+- The health factor job now skips overlapping runs, deduplicates alerts per threshold crossing, and exports its run duration as a metric ([#1674](https://github.com/Mystery-CLI/StellarKraal-/issues/1674)).
 
 ### Security
 - Webhook secrets can now be rotated with a grace period: deliveries carry both old and new signatures while rotation is in progress ([#1677](https://github.com/teslims2/StellarKraal-/issues/1677)).

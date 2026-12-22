@@ -9,6 +9,8 @@ on:
       - "backend/src/index.ts"
       - "backend/openapi.json"
       - "backend/package.json"
+      - "frontend/src/lib/api/types.ts"
+      - "frontend/package.json"
       - "backend/scripts/sync-openapi-version.js"
       - "docs/api-changelog.md"
   push:
@@ -113,6 +115,48 @@ jobs:
             exit 1
           fi
           echo "openapi.json is in sync with route annotations."
+
+  frontend-types-drift-check:
+    name: Frontend API types drift check (generate + diff)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci --legacy-peer-deps
+        working-directory: frontend
+
+      - name: Regenerate frontend API types from OpenAPI spec
+        run: npm run openapi:generate
+        working-directory: frontend
+
+      - name: Fail if generated types differ from committed types
+        run: |
+          if ! git diff --exit-code frontend/src/lib/api/types.ts; then
+            echo ""
+            echo "================================================================"
+            echo "ERROR: frontend/src/lib/api/types.ts is out of sync with backend/openapi.json."
+            echo ""
+            echo "To fix this, run the following from the repository root:"
+            echo ""
+            echo "  cd frontend"
+            echo "  npm run openapi:generate"
+            echo "  git add src/lib/api/types.ts"
+            echo "  git commit -m \"chore(frontend): regenerate API types\""
+            echo ""
+            echo "Then push your changes."
+            echo "================================================================"
+            exit 1
+          fi
+          echo "frontend API types are in sync with backend/openapi.json."
 
   validate-spec-against-server:
     runs-on: ubuntu-latest
