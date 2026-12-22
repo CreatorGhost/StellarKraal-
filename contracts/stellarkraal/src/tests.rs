@@ -399,6 +399,20 @@ fn test_request_extension_denied_when_unsafe() {
 }
 
 #[test]
+fn test_request_extension_denied_when_past_due() {
+    let (env, cid, admin, oracle, token, treasury) = setup();
+    init(&env, &cid, &admin, &oracle, &token, &treasury);
+    let client = StellarKraalClient::new(&env, &cid);
+    let borrower = Address::generate(&env);
+    let col_id = client.register_livestock(&borrower, &symbol_short!("cattle"), &2u32, &100_000_000i128);
+    let loan_id = client.request_loan(&borrower, &vec![&env, col_id], &20_000_000i128, &Some(1_000u64));
+    // Advance past the loan's due_ledger deadline.
+    env.ledger().with_mut(|li| li.timestamp += 2_000);
+    let result = client.try_request_extension(&borrower, &loan_id, &500u64);
+    assert_eq!(result, Err(Ok(Error::LoanPastDue)));
+}
+
+#[test]
 fn test_request_loan_within_ltv() {
     let (env, cid, admin, oracle, token, treasury) = setup();
     init(&env, &cid, &admin, &oracle, &token, &treasury);
@@ -756,6 +770,7 @@ fn bench_liquidate_instruction_count() {
     );
     let loan_id = client.request_loan(&borrower, &vec![&env, col], &600_000i128, &None);
     let loan_id = client.request_loan(&borrower, &vec![&env, col], &600_000i128, &None);
+    client.set_ltv(&admin, &1000u32);
     client.set_liquidation_threshold(&admin, &10u32);
 
     env.budget().reset_default();
@@ -2128,6 +2143,50 @@ fn test_set_ltv_above_max_fails() {
     init(&env, &cid, &admin, &oracle, &token, &treasury);
     let client = StellarKraalClient::new(&env, &cid);
     client.set_ltv(&admin, &9001u32);
+}
+
+#[test]
+#[should_panic(expected = "#33")]
+fn test_set_ltv_at_or_above_liquidation_threshold_fails() {
+    let (env, cid, admin, oracle, token, treasury) = setup();
+    init(&env, &cid, &admin, &oracle, &token, &treasury);
+    let client = StellarKraalClient::new(&env, &cid);
+    // liquidation threshold is 8000 bps after init
+    client.set_ltv(&admin, &8000u32);
+}
+
+#[test]
+#[should_panic(expected = "#33")]
+fn test_set_liquidation_threshold_at_or_below_ltv_fails() {
+    let (env, cid, admin, oracle, token, treasury) = setup();
+    init(&env, &cid, &admin, &oracle, &token, &treasury);
+    let client = StellarKraalClient::new(&env, &cid);
+    // ltv is 6000 bps after init
+    client.set_liquidation_threshold(&admin, &6000u32);
+}
+
+#[test]
+fn test_risk_params_update_ltv_then_threshold_ok() {
+    let (env, cid, admin, oracle, token, treasury) = setup();
+    init(&env, &cid, &admin, &oracle, &token, &treasury);
+    let client = StellarKraalClient::new(&env, &cid);
+    // Lower LTV first, then lower the threshold above the new LTV.
+    client.set_ltv(&admin, &5000u32);
+    client.set_liquidation_threshold(&admin, &7000u32);
+    assert_eq!(client.get_ltv(), 5000u32);
+    assert_eq!(client.get_liquidation_threshold(), 7000u32);
+}
+
+#[test]
+fn test_risk_params_update_threshold_then_ltv_ok() {
+    let (env, cid, admin, oracle, token, treasury) = setup();
+    init(&env, &cid, &admin, &oracle, &token, &treasury);
+    let client = StellarKraalClient::new(&env, &cid);
+    // Raise the threshold first, then raise LTV below it.
+    client.set_liquidation_threshold(&admin, &9000u32);
+    client.set_ltv(&admin, &8000u32);
+    assert_eq!(client.get_ltv(), 8000u32);
+    assert_eq!(client.get_liquidation_threshold(), 9000u32);
 }
 
 #[test]
