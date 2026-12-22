@@ -73,6 +73,24 @@ jobs:
           shared-key: soroban-contracts
           cache-on-failure: true
 
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+
+      - name: Run cargo deny check
+        run: cargo deny check
+
+      - name: Run clippy (stellarkraal)
+        run: |
+          cd contracts/stellarkraal
+          cargo clippy --all-targets -- -D warnings
+
+      - name: Run clippy (lottery)
+        run: |
+          cd contracts/lottery
+          cargo clippy --all-targets -- -D warnings
+
       - name: Build Soroban contract (release, stellarkraal)
         run: |
           cd contracts/stellarkraal

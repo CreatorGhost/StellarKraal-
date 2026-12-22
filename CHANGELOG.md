@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A responsive dashboard metrics strip for active loans, total collateral value, and at-risk loans, with links to the corresponding detail views ([#1433](https://github.com/Mystery-CLI/StellarKraal-/issues/1433)).
 - A `repay_sequence` fuzz target covering loan repayment and extension sequencing, with a seed corpus and CI matrix entry ([#1648](https://github.com/teslims2/StellarKraal-/issues/1648)).
 - Webhook subscribers can now choose which event types they receive; unsubscribed events are skipped and unknown event names are rejected at registration ([#1678](https://github.com/teslims2/StellarKraal-/issues/1678)).
+- Contract CI now reports the optimized WASM size of each contract build and fails when a binary exceeds the configured size limit ([#1752](https://github.com/Mystery-CLI/StellarKraal-/issues/1752)).
 
 ### Changed
 - Replaced the phone-width hamburger navigation with four keyboard-accessible bottom tabs and iOS safe-area spacing ([#1088](https://github.com/Mystery-CLI/StellarKraal-/issues/1088)).
@@ -35,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 - Webhook secrets can now be rotated with a grace period: deliveries carry both old and new signatures while rotation is in progress ([#1677](https://github.com/teslims2/StellarKraal-/issues/1677)).
 - Webhook deliveries now sign `timestamp.body` and send an `X-StellarKraal-Timestamp` header so receivers can reject replayed payloads ([#1676](https://github.com/teslims2/StellarKraal-/issues/1676)).
+- Contract CI now runs `cargo deny check` against a committed `deny.toml` license allowlist, validating Rust dependency licenses and vulnerabilities ([#1754](https://github.com/teslims2/StellarKraal-/issues/1754)).
 - Configured Helmet with a restrictive Content-Security-Policy, clickjacking and MIME-sniffing protections, production-only one-year HSTS, and removal of server fingerprinting headers ([#1434](https://github.com/Mystery-CLI/StellarKraal-/issues/1434)).
 
 ## [1.0.0] - 2024-01-15
