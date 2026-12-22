@@ -23,7 +23,8 @@
     "migrate:status": "db-migrate status --config database.json",
     "migrate:down": "db-migrate down --config database.json",
     "migrate:reset": "db-migrate reset --config database.json",
-    "migrate:create": "db-migrate create"
+    "migrate:create": "db-migrate create",
+    "seed:local": "ts-node scripts/seed-local.ts"
   },
   "dependencies": {
     "@apollo/server": "^4.12.2",

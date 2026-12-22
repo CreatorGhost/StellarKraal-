@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Documented the contract storage layout (instance, persistent, temporary keys) and TTL strategy in `docs/contracts/storage.md` ([#1764](https://github.com/Mystery-CLI/StellarKraal-/issues/1764)).
 - A responsive dashboard metrics strip for active loans, total collateral value, and at-risk loans, with links to the corresponding detail views ([#1433](https://github.com/Mystery-CLI/StellarKraal-/issues/1433)).
 
 ### Changed

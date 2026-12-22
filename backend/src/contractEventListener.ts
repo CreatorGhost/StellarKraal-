@@ -207,88 +207,54 @@ function handleEvent(event: SorobanRpc.Api.RawEventResponse): void {
 
     logEvent("contract.event.received", event, { key });
 
-    if (key === "collateral_registered") {
-      // topics: [symbol("collateral_registered"), owner]
-      // data: (id, animal_type, count, appraised_value)
-      const owner = (() => {
-        try {
-          return Address.fromScVal(topics[1]).toString();
-        } catch {
-          return "";
-        }
-      })();
-      const vals = ((xdr.ScVal.fromXDR(event.value, "base64") as any).vec?.() ?? []) as any[];
-      if (vals.length < 4) return;
-      const id = vals[0].u64?.().toString() ?? "";
-      const animal_type = vals[1].sym?.().toString() ?? "";
-      const count = Number(vals[2].u32?.() ?? 0);
-      const appraised_value = Number(vals[3].i128?.().lo ?? 0);
-      insertCollateral({ id, owner, animal_type, count, appraised_value });
+    const decoded = decodeContractEvent(event);
+    if (!decoded) return;
+
+    if (decoded.key === "collateral_registered") {
+      insertCollateral({
+        id: decoded.id,
+        owner: decoded.owner,
+        animal_type: decoded.animal_type,
+        count: decoded.count,
+        appraised_value: decoded.appraised_value,
+      });
       logEvent("contract.event.collateral_synced", event, {
-        id,
-        owner,
-        animal_type,
+        id: decoded.id,
+        owner: decoded.owner,
+        animal_type: decoded.animal_type,
       });
-    } else if (key === "loan/requested") {
-      // data: (loan_id, borrower, amount, disbursement, total_collateral_value)
-      const vals = ((xdr.ScVal.fromXDR(event.value, "base64") as any).vec?.() ?? []) as any[];
-      if (vals.length < 3) return;
-      const id = vals[0].u64?.().toString() ?? "";
-      const borrower = decodeAccountAddress(vals[1]);
-      const amount = Number(vals[2].i128?.().lo ?? 0);
-      insertLoan({ id, borrower, collateral_id: "", amount });
+    } else if (decoded.key === "loan/requested") {
+      insertLoan({
+        id: decoded.id,
+        borrower: decoded.borrower,
+        collateral_id: "",
+        amount: decoded.amount,
+      });
       logEvent("contract.event.loan_synced", event, {
-        id,
-        borrower,
-        amount,
+        id: decoded.id,
+        borrower: decoded.borrower,
+        amount: decoded.amount,
       });
-    } else if (key === "loan_repaid") {
-      // data: (loan_id, principal_paid, interest_paid, remaining_balance)
-      const vals = ((xdr.ScVal.fromXDR(event.value, "base64") as any).vec?.() ?? []) as any[];
-      if (vals.length < 4) return;
-      const id = vals[0].u64?.().toString() ?? "";
-      const principalPaid = Number(vals[1].i128?.().lo ?? 0);
-      const interestPaid = Number(vals[2].i128?.().lo ?? 0);
-      const repayAmount = principalPaid + interestPaid;
-      updateTransaction(id, { status: "completed", amount: repayAmount });
+    } else if (decoded.key === "loan_repaid") {
+      updateTransaction(decoded.id, { status: "completed", amount: decoded.repayAmount });
       logEvent("contract.event.loan_repaid_synced", event, {
-        id,
-        repayAmount,
-        principalPaid,
-        interestPaid,
+        id: decoded.id,
+        repayAmount: decoded.repayAmount,
+        principalPaid: decoded.principalPaid,
+        interestPaid: decoded.interestPaid,
       });
-    } else if (key === "loan_liquidated" || key === "loan/liquidated") {
-      // loan_liquidated:  topics: [loan_liquidated, borrower, liquidator]
-      //                   data:   (loan_id, repay_amount, collateral_seized)
-      // loan/liquidated:  topics: [loan, liquidated, ...]
-      //                   data:   (loan_id, repay_amount, collateral_seized)
-      const vals = ((xdr.ScVal.fromXDR(event.value, "base64") as any).vec?.() ?? []) as any[];
-      if (vals.length < 3) return;
-      const id = vals[0].u64?.().toString() ?? "";
-      const repayAmount = Number(vals[1].i128?.().lo ?? 0);
-      // For loan_liquidated: liquidator is in topics[2].
-      // For loan/liquidated: liquidator may be in vals[1] (the second data field).
-      const liquidator = (() => {
-        if (key === "loan_liquidated" && topics.length >= 3) {
-          try {
-            return Address.fromScVal(topics[2]).toString();
-          } catch {
-            return "";
-          }
-        }
-        try {
-          return Address.fromScVal(vals[1]).toString();
-        } catch {
-          return "";
-        }
-      })();
-      updateLoan(id, { status: "liquidated" });
-      updateTransaction(id, { status: "completed", type: "liquidation" });
-      insertLiquidationEvent({ loan_id: id, liquidator, repay_amount: repayAmount });
+    } else if (decoded.key === "loan_liquidated" || decoded.key === "loan/liquidated") {
+      updateLoan(decoded.id, { status: "liquidated" });
+      updateTransaction(decoded.id, { status: "completed", type: "liquidation" });
+      insertLiquidationEvent({
+        loan_id: decoded.id,
+        liquidator: decoded.liquidator,
+        repay_amount: decoded.repayAmount,
+      });
       logEvent("contract.event.loan_liquidated_synced", event, {
-        id,
-        liquidator,
-        repayAmount,
+        id: decoded.id,
+        liquidator: decoded.liquidator,
+        repayAmount: decoded.repayAmount,
       });
     }
   } catch (err) {
@@ -299,6 +265,133 @@ function handleEvent(event: SorobanRpc.Api.RawEventResponse): void {
       err instanceof Error ? err : new Error(String(err)),
     );
   }
+}
+
+/**
+ * Decode a raw Soroban contract event into the fields the listener persists.
+ *
+ * This is the single decoding path shared by the live listener and the
+ * contract-backend event schema contract tests, so any change to the on-chain
+ * event payload that would break the listener is caught by those tests.
+ *
+ * @param event - Raw Soroban contract event from the RPC.
+ * @returns The decoded event, or `null` when the event is not a handled event.
+ */
+export type DecodedContractEvent =
+  | {
+      key: "collateral_registered";
+      id: string;
+      owner: string;
+      animal_type: string;
+      count: number;
+      appraised_value: number;
+    }
+  | {
+      key: "loan/requested";
+      id: string;
+      borrower: string;
+      amount: number;
+    }
+  | {
+      key: "loan_repaid";
+      id: string;
+      principalPaid: number;
+      interestPaid: number;
+      repayAmount: number;
+    }
+  | {
+      key: "loan_liquidated" | "loan/liquidated";
+      id: string;
+      liquidator: string;
+      repayAmount: number;
+    };
+
+export function decodeContractEvent(
+  event: SorobanRpc.Api.RawEventResponse,
+): DecodedContractEvent | null {
+  if (event.type !== "contract") return null;
+
+  const rawTopics = event.topic ?? [];
+  const topics = rawTopics.map((t) => xdr.ScVal.fromXDR(t, "base64") as any);
+  if (topics.length < 2) return null;
+
+  const ns = topics[0].sym?.().toString();
+  if (!ns) return null;
+
+  const action = topics[1]?.sym?.().toString();
+  const key = action ? `${ns}/${action}` : ns;
+
+  if (key === "collateral_registered") {
+    const owner = (() => {
+      try {
+        return Address.fromScVal(topics[1]).toString();
+      } catch {
+        return "";
+      }
+    })();
+    const vals = ((xdr.ScVal.fromXDR(event.value, "base64") as any).vec?.() ?? []) as any[];
+    if (vals.length < 4) return null;
+    return {
+      key,
+      id: vals[0].u64?.().toString() ?? "",
+      owner,
+      animal_type: vals[1].sym?.().toString() ?? "",
+      count: Number(vals[2].u32?.() ?? 0),
+      appraised_value: Number(vals[3].i128?.().lo ?? 0),
+    };
+  }
+
+  if (key === "loan/requested") {
+    const vals = ((xdr.ScVal.fromXDR(event.value, "base64") as any).vec?.() ?? []) as any[];
+    if (vals.length < 3) return null;
+    return {
+      key,
+      id: vals[0].u64?.().toString() ?? "",
+      borrower: decodeAccountAddress(vals[1]),
+      amount: Number(vals[2].i128?.().lo ?? 0),
+    };
+  }
+
+  if (key === "loan_repaid") {
+    const vals = ((xdr.ScVal.fromXDR(event.value, "base64") as any).vec?.() ?? []) as any[];
+    if (vals.length < 4) return null;
+    const principalPaid = Number(vals[1].i128?.().lo ?? 0);
+    const interestPaid = Number(vals[2].i128?.().lo ?? 0);
+    return {
+      key,
+      id: vals[0].u64?.().toString() ?? "",
+      principalPaid,
+      interestPaid,
+      repayAmount: principalPaid + interestPaid,
+    };
+  }
+
+  if (key === "loan_liquidated" || key === "loan/liquidated") {
+    const vals = ((xdr.ScVal.fromXDR(event.value, "base64") as any).vec?.() ?? []) as any[];
+    if (vals.length < 3) return null;
+    const liquidator = (() => {
+      if (key === "loan_liquidated" && topics.length >= 3) {
+        try {
+          return Address.fromScVal(topics[2]).toString();
+        } catch {
+          return "";
+        }
+      }
+      try {
+        return Address.fromScVal(vals[1]).toString();
+      } catch {
+        return "";
+      }
+    })();
+    return {
+      key,
+      id: vals[0].u64?.().toString() ?? "",
+      liquidator,
+      repayAmount: Number(vals[1].i128?.().lo ?? 0),
+    };
+  }
+
+  return null;
 }
 
 /**
