@@ -24,8 +24,12 @@ const envSchema = z.object({
     .default('30000'),
   /** Origination fee in basis points. @default 50 (0.5%) */
   ORIG_FEE_BPS: z.string().regex(/^\d+$/, 'ORIG_FEE_BPS must be a number').default('50'),
-  // Webhook secret
-  WEBHOOK_SECRET: z.string().min(16, 'WEBHOOK_SECRET must be at least 16 characters').optional(),
+  // Webhook secret. Optional outside production (webhook delivery is disabled
+  // when unset); required in production (enforced below) and must be >= 32 chars.
+  WEBHOOK_SECRET: z
+    .string()
+    .min(32, 'WEBHOOK_SECRET must be at least 32 characters')
+    .optional(),
   // Admin key for webhook admin endpoints
   ADMIN_API_KEY: z.string().min(8, 'ADMIN_API_KEY must be at least 8 characters').optional(),
   // Connection pool size
@@ -194,6 +198,8 @@ if (parsed.data.NODE_ENV === 'production') {
     { key: 'JWT_SECRET', label: 'JWT_SECRET' },
     { key: 'WEBHOOK_SECRET', label: 'WEBHOOK_SECRET' },
   ];
+  // Note: WEBHOOK_SECRET has no default fallback; when unset in non-production
+  // environments webhook delivery is disabled with a logged warning.
 
   const missingProd = productionRequired.filter(({ key }) => !parsed.data[key]);
 

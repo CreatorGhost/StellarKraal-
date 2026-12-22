@@ -9,6 +9,7 @@ const BASELINES = {
   'GET /api/v1/loans': 50,
   'GET /api/v1/collateral': 50,
   'POST /api/v1/loans': 100,
+  'POST /api/v1/loans/:id/repay': 100,
 };
 
 // Regression threshold: build fails if p99 exceeds baseline by more than 20%
@@ -37,6 +38,15 @@ function createStubServer() {
   app.post('/api/v1/loans', (req, res) => {
     const body = req.body || {};
     res.status(201).json({ id: 1, borrower: body.borrower ?? null, amount: body.amount ?? 0 });
+  });
+
+  app.post('/api/v1/loans/:id/repay', (req, res) => {
+    const body = req.body || {};
+    res.status(200).json({
+      id: Number(req.params.id),
+      amount: body.amount ?? 0,
+      status: 'repaid',
+    });
   });
 
   return app.listen(0);
@@ -115,6 +125,12 @@ async function main() {
       url: `${base}/api/v1/loans`,
       method: 'POST',
       body: { borrower: 'G'.repeat(56), collateral_ids: [1], amount: 1000 },
+    },
+    {
+      label: 'POST /api/v1/loans/:id/repay',
+      url: `${base}/api/v1/loans/1/repay`,
+      method: 'POST',
+      body: { amount: 1000 },
     },
   ];
 

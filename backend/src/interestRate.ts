@@ -57,6 +57,7 @@ export function calcInterestRate(
  */
 export function calcUtilization(total_borrowed: number, total_liquidity: number): number {
   if (total_liquidity <= 0) return 0;
+  if (total_borrowed <= 0) return 0;
   return Math.min(Math.floor((total_borrowed * BPS) / total_liquidity), BPS);
 }
 
@@ -74,6 +75,7 @@ export function accrueSimpleInterest(
   elapsed_ms: number,
 ): number {
   const MS_PER_YEAR = 365.25 * 24 * 60 * 60 * 1000;
+  if (principal <= 0 || rate_bps <= 0 || elapsed_ms <= 0) return 0;
   return Math.floor((principal * rate_bps * elapsed_ms) / (BPS * MS_PER_YEAR));
 }
 
@@ -91,6 +93,7 @@ export function accrueCompoundInterest(
   elapsed_ms: number,
 ): number {
   const MS_PER_YEAR = 365.25 * 24 * 60 * 60 * 1000;
+  if (principal <= 0 || rate_bps <= 0 || elapsed_ms <= 0) return principal;
   const ratePerMs = rate_bps / (BPS * MS_PER_YEAR);
   return Math.floor(principal * Math.pow(1 + ratePerMs, elapsed_ms));
 }

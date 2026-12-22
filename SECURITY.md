@@ -186,3 +186,35 @@ The following practices are in place to protect the StellarKraal codebase:
 - **Dependabot** monitors `backend/`, `frontend/`, and `contracts/stellarkraal/` weekly for vulnerable dependencies. See [docs/guides/dependabot.md](docs/guides/dependabot.md).
 - **npm audit** runs every Monday via the [`npm-audit`](.github/workflows/npm-audit.yml) workflow and also on every pull request targeting `main`. It audits `backend/` and `frontend/` in separate steps and fails the build on any `high` or `critical` severity finding. When the workflow fails, follow the [Dependabot triage guide](docs/guides/dependabot.md) to assess and remediate the finding before merging.
 - **Secret scanning** via Gitleaks and GitHub's push protection prevents acc
+
+---
+
+## Webhook Secret Rotation
+
+Outgoing webhook payloads are signed with HMAC-SHA256 using the `WEBHOOK_SECRET` environment variable. There is **no default fallback secret**: if `WEBHOOK_SECRET` is unset or empty, webhook delivery is disabled and a warning is logged, and the webhook registration endpoint responds with `503 Service Unavailable`. Rotate the secret on a regular schedule and immediately after any suspected compromise.
+
+### Procedure
+
+1. **Generate a new secret.** Use a cryptographically secure random source and at least 32 characters of high entropy, for example:
+
+   ```bash
+   openssl rand -hex 32
+   ```
+
+   Never reuse a previous secret, and never commit the value to the repository or share it over an unencrypted channel.
+
+2. **Deploy the new secret.** Set `WEBHOOK_SECRET` in the deployment environment (secret manager / CI secrets) and restart the backend so the new value is loaded. Confirm the startup logs show no "webhook secret not configured" warning.
+
+3. **Notify subscribers.** Inform all webhook consumers of the new verification secret through a secure out-of-band channel, along with the effective rotation time. Subscribers must update their signature verification code before the old secret is retired.
+
+4. **Rotate with an overlap window.** To keep in-flight deliveries verifiable, allow a short overlap period (e.g. 24–72 hours) during which subscribers accept signatures produced by either the old or the new secret. Because the backend signs with a single active secret, schedule the cutover so that:
+   - Subscribers are updated to accept the new secret *before* the backend switches to it.
+   - Any deliveries signed with the old secret that are still queued or retrying are drained before the old secret is removed from subscriber configuration.
+
+5. **Retire the old secret.** Once the overlap window has elapsed and all subscribers confirm they verify with the new secret, remove the old secret from subscriber configuration and from any secret manager entries. Record the rotation date in the operations log.
+
+### Notes
+
+- Rotating `WEBHOOK_SECRET` invalidates signatures for any payload signed with the previous value; subscribers that have not updated will reject deliveries until they do.
+- If the secret is accidentally exposed, treat it as compromised: rotate immediately, skip the overlap window for the compromised value, and audit recent webhook deliveries for forged payloads.
+- The webhook registration endpoint returns `503` while `WEBHOOK_SECRET` is unconfigured, so ensure the variable is set before enabling webhook subscriptions in a new environment.

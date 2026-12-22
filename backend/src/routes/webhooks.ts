@@ -72,6 +72,12 @@ async function enqueueRetry(delivery: DeliveryRecord): Promise<void> {
 
 // POST /api/v1/webhooks/:id/deliveries — record a delivery attempt.
 router.post('/:id/deliveries', async (req: Request, res: Response) => {
+  if (!process.env.WEBHOOK_SECRET) {
+    return res.status(503).json({
+      error: 'Webhook delivery is disabled: WEBHOOK_SECRET is not configured',
+    });
+  }
+
   const { id } = req.params;
   const { event, payload } = req.body ?? {};
 

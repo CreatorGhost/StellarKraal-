@@ -173,6 +173,17 @@ function sign(payload: string, secret: string): string {
 }
 
 /**
+ * Returns whether the global webhook signing secret is configured.
+ *
+ * Webhook delivery is disabled when `WEBHOOK_SECRET` is unset or empty, so
+ * routes can use this to reject registration with `503 Service Unavailable`.
+ */
+export function isWebhookSecretConfigured(): boolean {
+  const secret = process.env.WEBHOOK_SECRET;
+  return typeof secret === "string" && secret.trim().length > 0;
+}
+
+/**
  * Deliver an event payload to all registered webhooks.
  * For webhooks registered with `encrypt: true`, the body is AES-256-GCM
  * encrypted and the response includes `encrypted_payload`, `iv`, and
@@ -182,11 +193,22 @@ function sign(payload: string, secret: string): string {
  * `sha256=<hex>` computed with the per-webhook secret. Receivers should verify
  * this header before processing the payload (see {@link registerWebhook}).
  *
+ * Delivery requires `WEBHOOK_SECRET` to be configured. If it is unset or
+ * empty, a warning is logged and no deliveries are scheduled.
+ *
  * @param event - The webhook event name.
  * @param payload - Payload object to send in the webhook body.
  * @returns A promise that resolves once delivery attempts are scheduled.
  */
 export async function fireWebhooks(event: string, payload: object): Promise<void> {
+  if (!isWebhookSecretConfigured()) {
+    console.warn(
+      "[webhooks] WEBHOOK_SECRET is not configured; skipping delivery of event:",
+      event
+    );
+    return;
+  }
+
   const body = JSON.stringify({ event, payload, timestamp: Date.now() });
 
   for (const wh of webhooks.values()) {

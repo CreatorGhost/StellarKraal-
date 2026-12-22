@@ -56,6 +56,17 @@ jobs:
         run: npm run perf:test
         env:
           API_URL: http://localhost:3001
+          # Baseline thresholds for write-heavy loan scenarios (issue #1769).
+          # The benchmark script fails the run when p99 latency or error rate
+          # exceeds these values.
+          PERF_THRESHOLDS_FILE: performance/thresholds.json
+          PERF_LOAN_REQUEST_P95_MS: '250'
+          PERF_LOAN_REQUEST_P99_MS: '500'
+          PERF_LOAN_REQUEST_ERROR_RATE: '0.01'
+          PERF_LOAN_REPAY_P95_MS: '300'
+          PERF_LOAN_REPAY_P99_MS: '600'
+          PERF_LOAN_REPAY_ERROR_RATE: '0.01'
+          PERF_MAX_ERROR_RATE: '0.02'
 
       - name: Stop API server
         if: always()
@@ -98,22 +109,28 @@ jobs:
             const results = JSON.parse(fs.readFileSync(path.join(resultsDir, latestFile), 'utf8'));
             
             let comment = '## 🚀 Performance Test Results\n\n';
-            comment += '| Endpoint | p95 Latency | Baseline | Threshold | Status |\n';
-            comment += '|----------|-------------|----------|-----------|--------|\n';
+            comment += '| Endpoint | p95 Latency | p99 Latency | Error Rate | Baseline | Threshold | Status |\n';
+            comment += '|----------|-------------|-------------|------------|----------|-----------|--------|\n';
             
+            let failed = false;
             results.forEach(result => {
               if (result.error) {
-                comment += `| ${result.name} | - | - | - | ❌ ERROR |\n`;
+                failed = true;
+                comment += `| ${result.name} | - | - | - | - | - | ❌ ERROR |\n`;
               } else {
                 const status = result.passed ? '✅ PASS' : '❌ FAIL';
-                comment += `| ${result.name} | ${result.latency.p95.toFixed(2)}ms | ${result.baseline}ms | ${result.threshold}ms | ${status} |\n`;
+                if (!result.passed) failed = true;
+                const p95 = result.latency?.p95 != null ? `${result.latency.p95.toFixed(2)}ms` : '-';
+                const p99 = result.latency?.p99 != null ? `${result.latency.p99.toFixed(2)}ms` : '-';
+                const errorRate = result.errorRate != null ? `${(result.errorRate * 100).toFixed(2)}%` : '-';
+                comment += `| ${result.name} | ${p95} | ${p99} | ${errorRate} | ${result.baseline}ms | ${result.threshold}ms | ${status} |\n`;
               }
             });
             
             comment += '\n**Test Configuration:**\n';
             comment += '- Concurrent Users: 50\n';
             comment += '- Duration: 30 seconds\n';
-            comment += '- Failure Threshold: 2x baseline p95\n';
+            comment += '- Failure Threshold: p99 latency or error rate above baseline\n';
             
             github.rest.issues.createComment({
               issue_number: context.issue.number,
@@ -121,3 +138,7 @@ jobs:
               repo: context.repo.repo,
               body: comment
             });
+
+            if (failed) {
+              core.setFailed('One or more performance scenarios exceeded baseline thresholds');
+            }
