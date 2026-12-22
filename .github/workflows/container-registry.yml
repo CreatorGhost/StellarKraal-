@@ -86,6 +86,8 @@ jobs:
           image: ${{ env[matrix.image_env] }}@${{ needs.build-and-push.outputs[format('{0}-digest', matrix.service)] }}
           format: cyclonedx-json
           output-file: sbom-${{ matrix.service }}.cyclonedx.json
+          # Explicit name so publish-sbom can download it with `sbom-*`.
+          artifact-name: sbom-${{ matrix.service }}.cyclonedx.json
 
       - name: Attach SBOM attestation
         env:
@@ -178,6 +180,13 @@ jobs:
           # which is critical for the multi-stage Dockerfiles here.
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+          # Supply-chain attestations (issue #1756). BuildKit generates an
+          # SPDX SBOM (syft-based scanner) and a SLSA provenance statement for
+          # every platform and attaches both to the pushed manifest index, so
+          # the published image carries them without a separate step.
+          # mode=max records the full build definition (args, sources).
+          sbom: true
+          provenance: mode=max
 
       # Verify the pushed manifest actually lists both platforms. Fails the
       # job if the arm64 (or amd64) entry is missing from the manifest list.
@@ -188,6 +197,8 @@ jobs:
           echo "Inspecting manifest for ${IMAGE}@${DIGEST}"
           docker manifest inspect "${IMAGE}@${DIGEST}" > manifest.json
           cat manifest.json
+          # With sbom/provenance enabled the index also lists attestation
+          # manifests (platform unknown/unknown); those are ignored here.
           for arch in amd64 arm64; do
             if ! grep -q "\"architecture\": \"${arch}\"" manifest.json; then
               echo "::error::Manifest for ${IMAGE} is missing linux/${arch}"
@@ -214,9 +225,10 @@ jobs:
           echo "${{ matrix.service }}-digest=${{ steps.build.outputs.digest }}" >> "$GITHUB_OUTPUT"
 
   # Attach the generated SBOMs to the GitHub release on tagged releases.
+  # The SBOM artifacts are produced by sign-images, so wait for that job.
   publish-sbom:
     runs-on: ubuntu-latest
-    needs: build-and-push
+    needs: sign-images
     if: startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: write

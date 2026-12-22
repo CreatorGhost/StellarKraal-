@@ -108,6 +108,30 @@ Replace `<digest>` with the manifest digest from the workflow run summary
 (or `docker buildx imagetools inspect <image>`). Always verify by **digest**
 rather than a mutable tag — a tag can be re-pointed; a digest cannot.
 
+### BuildKit SBOM and provenance attestations
+
+In addition to the cosign attestation above, the `build-and-push` job sets
+`sbom: true` and `provenance: mode=max` on `docker/build-push-action`. BuildKit
+then generates an SPDX SBOM (via its syft-based scanner) and a SLSA provenance
+statement for each platform and attaches both to the pushed manifest index.
+`reusable-docker-build.yml` does the same whenever it is called with
+`push: true`.
+
+Inspect them for a published image:
+
+```bash
+# SPDX SBOM per platform
+docker buildx imagetools inspect ghcr.io/<owner>/stellarkraal-backend@sha256:<digest> \
+  --format '{{ json .SBOM }}'
+
+# SLSA provenance (builder, source repo and commit, build args)
+docker buildx imagetools inspect ghcr.io/<owner>/stellarkraal-backend@sha256:<digest> \
+  --format '{{ json .Provenance }}'
+```
+
+The manifest index also lists these attestation manifests with platform
+`unknown/unknown`; `docker pull` ignores them.
+
 ## 4. Prerequisites & configuration
 
 - **GitHub OIDC** must be enabled for the repository (it is by default for

@@ -78,6 +78,10 @@ jobs:
           tags: ${{ inputs.tags }}
           cache-from: type=local,src=/tmp/.buildx-cache
           cache-to: type=local,dest=/tmp/.buildx-cache-new,mode=max
+          # Attach an SBOM and SLSA provenance to published images only
+          # (issue #1756); local CI builds that are not pushed skip them.
+          sbom: ${{ inputs.push }}
+          provenance: ${{ inputs.push && 'mode=max' || 'false' }}
 
       - name: Rotate Docker layer cache
         run: |
