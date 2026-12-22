@@ -1,8 +1,30 @@
 const CACHE_NAME = "stellarkraal-v1";
+// Separate cache for read-only API data (loans / collateral) so it survives
+// static-asset cache bumps and can be served while offline (#1745).
+const DATA_CACHE_NAME = "stellarkraal-data-v1";
 const STATIC_ASSETS = [
   "/",
   "/manifest.json",
 ];
+
+// Read-only API endpoints whose last-fetched responses are cached for offline
+// viewing. Mutations (POST/PUT/PATCH/DELETE) are never cached.
+const OFFLINE_DATA_PATHS = ["/api/loans", "/api/loan/", "/api/collateral"];
+
+function isOfflineDataRequest(url) {
+  return OFFLINE_DATA_PATHS.some((p) => url.pathname.startsWith(p));
+}
+
+// Marks a cached response as stale so the UI can show a stale indicator.
+function markStale(response) {
+  const headers = new Headers(response.headers);
+  headers.set("X-Offline-Cache", "stale");
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
 
 // Install: pre-cache shell assets
 self.addEventListener("install", (event) => {
@@ -16,7 +38,11 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      Promise.all(
+        keys
+          .filter((k) => k !== CACHE_NAME && k !== DATA_CACHE_NAME)
+          .map((k) => caches.delete(k))
+      )
     )
   );
   self.clients.claim();
@@ -33,7 +59,32 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   if (url.origin !== location.origin && !url.pathname.startsWith("/api/")) return;
 
-  // API: network-only (let app handle offline toast)
+  // Read-only API data (loans / collateral): network-first, cache the last
+  // successful response, and serve it (marked stale) when offline (#1745).
+  if (url.pathname.startsWith("/api/") && isOfflineDataRequest(url)) {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response.ok) {
+            const clone = response.clone();
+            caches.open(DATA_CACHE_NAME).then((cache) => cache.put(request, clone));
+          }
+          return response;
+        })
+        .catch(() =>
+          caches.match(request).then((cached) => {
+            if (cached) return markStale(cached);
+            return Response.json(
+              { error: "offline", message: "You appear to be offline." },
+              { status: 503 }
+            );
+          })
+        )
+    );
+    return;
+  }
+
+  // Other API calls: network-only (let app handle offline toast)
   if (url.pathname.startsWith("/api/")) {
     event.respondWith(
       fetch(request).catch(() =>
