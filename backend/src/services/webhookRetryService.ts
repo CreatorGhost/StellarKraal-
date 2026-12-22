@@ -14,6 +14,7 @@
  */
 
 import { randomUUID } from "crypto";
+import { recordWebhookDlqFailure, setWebhookDlqSize } from "../metrics";
 
 export interface WebhookDeliveryAttempt {
   attemptNumber: number;
@@ -313,6 +314,8 @@ export class WebhookRetryService {
       createdAt: new Date(),
     };
     deadLetterStore.set(entry.id, entry);
+    recordWebhookDlqFailure(delivery.webhookId);
+    setWebhookDlqSize(deadLetterStore.size);
     return entry;
   }
 

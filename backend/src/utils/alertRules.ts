@@ -67,4 +67,22 @@ export const rules = {
     runbook: "contract-invocation-failure.md",
     pagerduty: true, // Directly blocks loan origination, repayment, and liquidation
   },
+
+  webhookDlqFailure: {
+    id: "webhook-dlq-failure",
+    name: "Webhook DLQ Failures",
+    severity: "warning",
+    cooldownMs: 10 * 60 * 1000, // 10 min
+    runbook: "webhook-dlq.md",
+    pagerduty: false,
+  },
+
+  oraclePriceStale: {
+    id: "oracle-price-stale",
+    name: "Oracle Price Stale",
+    severity: "warning",
+    cooldownMs: 15 * 60 * 1000, // 15 min
+    runbook: "oracle-staleness.md",
+    pagerduty: false,
+  },
 } satisfies Record<string, AlertRule>;
