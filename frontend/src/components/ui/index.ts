@@ -27,3 +27,5 @@ export { Button } from './Button';
 export type { ButtonProps, ButtonVariant, ButtonSize } from './Button';
 export { default as ErrorSummary, toSummaryErrors } from './ErrorSummary';
 export type { ErrorSummaryProps, SummaryError } from './ErrorSummary';
+export { Icon, ICON_SIZE_PX } from '@/components/Icon';
+export type { IconProps, IconSize } from '@/components/Icon';

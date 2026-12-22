@@ -1,7 +1,13 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { useReducedMotion } from 'framer-motion';
-import { healthColor, healthTier, HEALTH_TIER_ICON, HEALTH_TIER_LABEL } from '@/lib/design-tokens';
+import {
+  healthColor,
+  healthTier,
+  HEALTH_THRESHOLDS,
+  HEALTH_TIER_ICON,
+  HEALTH_TIER_LABEL,
+} from '@/lib/design-tokens';
 import {
   computeLiquidationPrice,
   formatLiquidationPrice,
@@ -19,6 +25,8 @@ interface TooltipState {
   point: DataPoint;
 }
 
+export type HealthGaugeSize = 'sm' | 'md' | 'lg';
+
 interface Props {
   value: number;          // current bps value (single-point mode)
   history?: DataPoint[];  // optional time-series for chart mode
@@ -27,7 +35,15 @@ interface Props {
   outstanding?: number;
   /** Liquidation threshold as a fraction (defaults to 0.8 = 80%). */
   liquidationThreshold?: number;
+  size?: HealthGaugeSize; // visual size variant
+  className?: string;
 }
+
+const SIZE_CLASS: Record<HealthGaugeSize, string> = {
+  sm: 'w-full max-w-[10rem]',
+  md: 'w-full max-w-xs',
+  lg: 'w-full max-w-md',
+};
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
@@ -240,16 +256,16 @@ function valueToAngle(frac: number): number {
 }
 
 const ZONES = [
-  { start: 0, end: 0.5, color: '#DC2626', label: 'Danger' },
-  { start: 0.5, end: 0.75, color: '#D97706', label: 'Warning' },
-  { start: 0.75, end: 1, color: '#16A34A', label: 'Safe' },
+  { start: 0, end: HEALTH_THRESHOLDS.warning / 20_000, color: healthColor(0), label: 'Danger' },
+  { start: HEALTH_THRESHOLDS.warning / 20_000, end: HEALTH_THRESHOLDS.safe / 20_000, color: healthColor(HEALTH_THRESHOLDS.warning), label: 'Warning' },
+  { start: HEALTH_THRESHOLDS.safe / 20_000, end: 1, color: healthColor(HEALTH_THRESHOLDS.safe), label: 'Safe' },
 ];
 
 /**
  * SkeletonHealthGauge — arc-shaped skeleton placeholder.
  * Matches the live gauge dimensions exactly (viewBox "20 20 160 90").
  */
-export function SkeletonHealthGauge() {
+export function SkeletonHealthGauge({ size = 'md' }: { size?: HealthGaugeSize }) {
   return (
     <div
       className="flex flex-col items-center w-full"
@@ -257,7 +273,7 @@ export function SkeletonHealthGauge() {
       aria-label="Loading health gauge"
       data-testid="health-gauge-skeleton"
     >
-      <svg viewBox="20 20 160 90" className="w-full max-w-xs" aria-hidden="true">
+      <svg viewBox="20 20 160 90" className={SIZE_CLASS[size]} aria-hidden="true">
         {/* Background track skeleton */}
         <path
           d={arcPath(180, 0)}
@@ -305,9 +321,11 @@ export default function HealthGauge({
   loading,
   outstanding,
   liquidationThreshold = LTV_LIQUIDATION,
+  size = 'md',
+  className,
 }: Props) {
   if (loading) {
-    return <SkeletonHealthGauge />;
+    return <SkeletonHealthGauge size={size} />;
   }
   const frac = Math.min(value / 20_000, 1); // cap at 200% (2.0x)
   const displayValue = (value / 10_000).toFixed(2);
@@ -381,12 +399,12 @@ export default function HealthGauge({
 
   return (
     <div
-      className={`flex flex-col items-center w-full ${flash ? 'motion-safe:animate-[flashHighlight_1s_ease-out]' : ''}`}
+      className={`flex flex-col items-center w-full ${flash ? 'motion-safe:animate-[flashHighlight_1s_ease-out]' : ''}${className ? ` ${className}` : ''}`}
       role="status"
       aria-live="polite"
       aria-label={`Health factor: ${displayValue}x, ${label}${direction !== 'none' ? `, changed ${direction}` : ''}`}
     >
-      <svg viewBox="20 20 160 90" className="w-full max-w-xs" role="img" aria-labelledby="hg-title hg-desc">
+      <svg viewBox="20 20 160 90" className={SIZE_CLASS[size]} role="img" aria-labelledby="hg-title hg-desc">
         <title id="hg-title">Health factor: {displayValue}x — {label}</title>
         <desc id="hg-desc">Loan health factor gauge showing {label} status at {displayValue}x</desc>
         {/* Background track */}
@@ -458,7 +476,7 @@ export default function HealthGauge({
             textAnchor="middle"
             fontSize="12"
             fontWeight="700"
-            fill={flash ? '#D97706' : color}
+            fill={flash ? healthColor(HEALTH_THRESHOLDS.warning) : color}
             className={flash ? 'motion-safe:animate-[fadeOut_1s_ease-out]' : ''}
             aria-hidden="true"
           >
