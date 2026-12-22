@@ -9,6 +9,7 @@
     "start": "next start",
     "lint": "eslint src --ext .ts,.tsx --max-warnings 0",
     "lint:i18n": "node scripts/validate-i18n.js",
+    "lint:case": "node scripts/check-case-collisions.js",
     "test": "jest --passWithNoTests",
     "test:coverage": "jest --coverage --passWithNoTests",
     "test:contrast": "node ./scripts/contrast-audit.js",

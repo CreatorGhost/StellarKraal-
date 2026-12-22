@@ -1,5 +1,6 @@
 'use client';
 import { forwardRef } from 'react';
+import { Slot } from '@radix-ui/react-slot';
 import Spinner from '@/components/Spinner';
 import { useRipple } from '@/hooks/useRipple';
 
@@ -41,6 +42,8 @@ const stateClasses: Record<ButtonState, string> = {
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
   size?: ButtonSize;
+  /** Render the child element instead of a native <button> (Radix Slot). */
+  asChild?: boolean;
   /**
    * @deprecated Use `isLoading` instead. Kept for backwards compatibility.
    * When `true`, the button shows a spinner and is disabled.
@@ -97,6 +100,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   {
     variant = 'primary',
     size = 'md',
+    asChild = false,
     loading = false,
     isLoading = false,
     state = 'idle',
@@ -127,8 +131,10 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     onPointerDown?.(e);
   };
 
+  const Comp = asChild ? Slot : 'button';
+
   return (
-    <button
+    <Comp
       ref={ref}
       disabled={isDisabled}
       aria-busy={isLoadingActive || undefined}
@@ -196,6 +202,6 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
        * The span is aria-hidden during loading so AT reads only the spinner label.
        */}
       <span aria-hidden={isLoadingActive || undefined}>{children}</span>
-    </button>
+    </Comp>
   );
 });

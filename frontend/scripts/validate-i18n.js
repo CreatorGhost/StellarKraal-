@@ -14,6 +14,8 @@
 const fs = require('fs');
 const path = require('path');
 
+// (see scripts/check-case-collisions.js for the case-only filename lint)
+
 const LOCALES_DIR = path.resolve(__dirname, '../public/locales');
 const BASE_LOCALE = 'en';
 
