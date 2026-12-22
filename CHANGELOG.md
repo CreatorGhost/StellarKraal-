@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Replaced the phone-width hamburger navigation with four keyboard-accessible bottom tabs and iOS safe-area spacing ([#1088](https://github.com/Mystery-CLI/StellarKraal-/issues/1088)).
 - Standardized release notes on Keep a Changelog categories and configured release-please to group Conventional Commit types ([#1435](https://github.com/Mystery-CLI/StellarKraal-/issues/1435)).
+- Merged the uptime monitoring and static status page workflows into a single `uptime.yml` workflow that runs a matrix of targets ([#1748](https://github.com/teslims2/StellarKraal-/issues/1748)).
 
 ### Fixed
 - Sortable DataTable column headers are now keyboard-accessible buttons with `aria-sort`, toggling sort with Enter or Space ([#1734](https://github.com/Mystery-CLI/StellarKraal-/issues/1734)).

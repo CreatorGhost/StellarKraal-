@@ -154,10 +154,56 @@ jobs:
           fi
           echo "All WASM size checks passed"
 
+  fuzz:
+    name: Fuzz Soroban Contracts
+    needs: changes
+    if: needs.changes.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+
+      - name: Cache Rust dependencies and build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "contracts -> target"
+          shared-key: soroban-contracts-fuzz
+          cache-on-failure: true
+
+      - name: Install nightly Rust (fuzz)
+        uses: dtolnay/rust-toolchain@nightly
+
+      - name: Cache cargo-fuzz binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/cargo-fuzz
+          key: cargo-fuzz-bin-${{ runner.os }}
+
+      - name: Install cargo-fuzz
+        run: cargo install cargo-fuzz --locked || true
+
+      - name: Fuzz interest_rate (60s)
+        working-directory: contracts/stellarkraal
+        run: cargo +nightly fuzz run interest_rate -- -max_total_time=60
+
+      - name: Upload fuzz crash artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-artifacts-contracts-ci
+          path: contracts/stellarkraal/fuzz/artifacts/
+          if-no-files-found: ignore
+
   gate:
     name: Contracts CI Gate
     if: always()
-    needs: [changes, contracts]
+    needs: [changes, contracts, fuzz]
     runs-on: ubuntu-latest
     steps:
       - name: Verify contracts CI result
@@ -165,6 +211,7 @@ jobs:
           CHANGED: ${{ needs.changes.outputs.changed }}
           CHANGES_RESULT: ${{ needs.changes.result }}
           CONTRACTS_RESULT: ${{ needs.contracts.result }}
+          FUZZ_RESULT: ${{ needs.fuzz.result }}
         run: |
           set -euo pipefail
           if [[ "$CHANGES_RESULT" != "success" ]]; then
@@ -177,9 +224,16 @@ jobs:
               echo "::error::Contracts job did not succeed (result: $CONTRACTS_RESULT)"
               exit 1
             fi
+            if [[ "$FUZZ_RESULT" != "success" ]]; then
+              echo "::error::Fuzz job did not succeed (result: $FUZZ_RESULT)"
+              exit 1
+            fi
             echo "Contracts CI passed."
           elif [[ "$CONTRACTS_RESULT" == "failure" || "$CONTRACTS_RESULT" == "cancelled" ]]; then
             echo "::error::Contracts job $CONTRACTS_RESULT unexpectedly"
+            exit 1
+          elif [[ "$FUZZ_RESULT" == "failure" || "$FUZZ_RESULT" == "cancelled" ]]; then
+            echo "::error::Fuzz job $FUZZ_RESULT unexpectedly"
             exit 1
           else
             echo "No contract-related paths changed; contracts CI job skipped."

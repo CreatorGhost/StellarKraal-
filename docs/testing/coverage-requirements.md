@@ -113,7 +113,7 @@ cargo llvm-cov --all-features --workspace --lcov --output-path lcov.info
 ```
 
 The CI `contracts-ci.yml` workflow runs `cargo test` and fails the build if any test fails.
-Coverage reporting via `llvm-cov` is run separately in the `rust-ci.yml` workflow.
+Coverage reporting via `llvm-cov` is run separately in the same `contracts-ci.yml` workflow.
 
 ---
 
@@ -131,7 +131,7 @@ Coverage reporting via `llvm-cov` is run separately in the `rust-ci.yml` workflo
 1. Runs `npm test -- --coverage` as part of the build step.
 2. Coverage thresholds are enforced via Jest configuration in `frontend/package.json`.
 
-### Contract CI (`.github/workflows/contracts-ci.yml` and `rust-ci.yml`)
+### Contract CI (`.github/workflows/contracts-ci.yml`)
 
 1. `cargo test` must pass with zero failures.
 2. `cargo clippy -- -D warnings` enforces linting.

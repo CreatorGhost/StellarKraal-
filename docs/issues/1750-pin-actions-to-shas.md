@@ -31,8 +31,8 @@ All files under `.github/workflows/` that contain a third-party `uses:`:
 - environment-parity.yml, frontend-ci.yml, fuzz.yml, integration-tests.yml
 - npm-audit.yml, openapi-check.yml, performance-tests.yml, provision-staging.yml
 - release-please.yml, reusable-docker-build.yml, reusable-node-setup.yml
-- rollback.yml, rust-ci.yml, rust-docs.yml, secret-scan.yml
-- terraform-check.yml, terraform.yml, uptime-static.yml, uptime.yml
+- rollback.yml, rust-docs.yml, secret-scan.yml
+- terraform-check.yml, terraform.yml, uptime.yml
 - validate-env-example.yml
 
 ## Actions to pin (tag -> SHA)
