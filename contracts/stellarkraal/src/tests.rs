@@ -769,6 +769,170 @@ fn bench_liquidate_instruction_count() {
     );
 }
 
+// ── storage size budget (issue #1651) ─────────────────────────────────
+//
+// Records `env.budget()` (CPU instructions + memory bytes) for the three
+// state-mutating entry points and fails when any measurement exceeds the
+// stored baseline by more than 10%.
+//
+// Baselines live in `contracts/stellarkraal/budget-baselines.json` and are
+// read at test time. To refresh them after an intentional change, run:
+//   cargo test --manifest-path contracts/stellarkraal/Cargo.toml budget -- --nocapture
+// and copy the printed `BUDGET_BASELINE` lines into the JSON file.
+
+const BUDGET_TOLERANCE_PERCENT: u64 = 10;
+
+/// Asserts `actual` does not exceed `baseline` by more than
+/// `BUDGET_TOLERANCE_PERCENT` percent.
+fn assert_within_budget(entry: &str, metric: &str, actual: u64, baseline: u64) {
+    let ceiling = baseline + (baseline * BUDGET_TOLERANCE_PERCENT) / 100;
+    assert!(
+        actual <= ceiling,
+        "{} {} budget regression: actual {} exceeds baseline {} by more than {}% (ceiling {})",
+        entry,
+        metric,
+        actual,
+        baseline,
+        BUDGET_TOLERANCE_PERCENT,
+        ceiling
+    );
+}
+
+/// Reads a `u64` baseline for `entry`/`metric` out of the stored JSON file.
+fn budget_baseline(entry: &str, metric: &str) -> u64 {
+    let raw = include_str!("../budget-baselines.json");
+    let entry_key = format!("\"{}\"", entry);
+    let metric_key = format!("\"{}\"", metric);
+
+    let entry_start = raw
+        .find(&entry_key)
+        .unwrap_or_else(|| panic!("missing budget baseline entry `{}`", entry));
+    let tail = &raw[entry_start..];
+    let metric_start = tail
+        .find(&metric_key)
+        .unwrap_or_else(|| panic!("missing budget baseline `{}.{}`", entry, metric));
+    let after_key = &tail[metric_start + metric_key.len()..];
+    let colon = after_key
+        .find(':')
+        .unwrap_or_else(|| panic!("malformed budget baseline `{}.{}`", entry, metric));
+    let value: String = after_key[colon + 1..]
+        .chars()
+        .skip_while(|c| c.is_whitespace())
+        .take_while(|c| c.is_ascii_digit())
+        .collect();
+    value
+        .parse::<u64>()
+        .unwrap_or_else(|_| panic!("non-numeric budget baseline `{}.{}`", entry, metric))
+}
+
+/// Records `env.budget()` for `request_loan`, `repay_loan` and `liquidate`
+/// and checks each against its stored baseline.
+#[test]
+fn budget_storage_size_baselines() {
+    // ── request_loan ──────────────────────────────────────────────────
+    {
+        let (env, cid, admin, oracle, token, treasury) = setup();
+        init(&env, &cid, &admin, &oracle, &token, &treasury);
+        let client = StellarKraalClient::new(&env, &cid);
+        let borrower = Address::generate(&env);
+        let col = client.register_livestock(
+            &borrower,
+            &symbol_short!("cattle"),
+            &1u32,
+            &1_000_000i128,
+        );
+        let ids = vec![&env, col];
+
+        env.budget().reset_default();
+        client.request_loan(&borrower, &ids, &500_000i128, &None);
+        let cpu = env.budget().cpu_instruction_cost();
+        let mem = env.budget().memory_bytes_cost();
+
+        assert_within_budget(
+            "request_loan",
+            "cpu_instructions",
+            cpu,
+            budget_baseline("request_loan", "cpu_instructions"),
+        );
+        assert_within_budget(
+            "request_loan",
+            "memory_bytes",
+            mem,
+            budget_baseline("request_loan", "memory_bytes"),
+        );
+    }
+
+    // ── repay_loan ────────────────────────────────────────────────────
+    {
+        let (env, cid, admin, oracle, token, treasury) = setup();
+        init(&env, &cid, &admin, &oracle, &token, &treasury);
+        let client = StellarKraalClient::new(&env, &cid);
+        let borrower = Address::generate(&env);
+        let col = client.register_livestock(
+            &borrower,
+            &symbol_short!("cattle"),
+            &1u32,
+            &1_000_000i128,
+        );
+        let loan_id = client.request_loan(&borrower, &vec![&env, col], &600_000i128, &None);
+
+        env.budget().reset_default();
+        client.repay_loan(&borrower, &loan_id, &200_000i128);
+        let cpu = env.budget().cpu_instruction_cost();
+        let mem = env.budget().memory_bytes_cost();
+
+        assert_within_budget(
+            "repay_loan",
+            "cpu_instructions",
+            cpu,
+            budget_baseline("repay_loan", "cpu_instructions"),
+        );
+        assert_within_budget(
+            "repay_loan",
+            "memory_bytes",
+            mem,
+            budget_baseline("repay_loan", "memory_bytes"),
+        );
+    }
+
+    // ── liquidate ─────────────────────────────────────────────────────
+    {
+        let (env, cid, admin, oracle, token, treasury) = setup();
+        init(&env, &cid, &admin, &oracle, &token, &treasury);
+        let client = StellarKraalClient::new(&env, &cid);
+        client.set_liquidation_threshold(&admin, &10_000u32);
+
+        let borrower = Address::generate(&env);
+        let liquidator = Address::generate(&env);
+        let col = client.register_livestock(
+            &borrower,
+            &symbol_short!("cattle"),
+            &1u32,
+            &1_000_000i128,
+        );
+        let loan_id = client.request_loan(&borrower, &vec![&env, col], &600_000i128, &None);
+        client.set_liquidation_threshold(&admin, &10u32);
+
+        env.budget().reset_default();
+        client.liquidate(&liquidator, &loan_id, &300_000i128);
+        let cpu = env.budget().cpu_instruction_cost();
+        let mem = env.budget().memory_bytes_cost();
+
+        assert_within_budget(
+            "liquidate",
+            "cpu_instructions",
+            cpu,
+            budget_baseline("liquidate", "cpu_instructions"),
+        );
+        assert_within_budget(
+            "liquidate",
+            "memory_bytes",
+            mem,
+            budget_baseline("liquidate", "memory_bytes"),
+        );
+    }
+}
+
 // ── liquidate ─────────────────────────────────────────────────────────
 #[test]
 #[should_panic(expected = "#7")]
