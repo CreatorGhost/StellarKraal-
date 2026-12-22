@@ -47,7 +47,7 @@ The following paths are excluded from Jest coverage collection (see `collectCove
 
 Additional exclusions that are reasonable to add to `collectCoverageFrom` as the project grows:
 
-- Generated migration files (`src/db/migrations/**`)
+- Generated migration files (`migrations/**`)
 - Auto-generated OpenAPI boilerplate
 
 ### Frontend
