@@ -125,6 +125,7 @@ const TWAP_MIN_OBS: Symbol = symbol_short!("TWAP_MO");
 
 // ── Issue #1046 storage key ───────────────────────────────────────────────────
 const LIQ_BONUS: Symbol = symbol_short!("LIQBONUS"); // liquidation bonus bps e.g. 500 = 5%
+const BAD_DEBT: Symbol = symbol_short!("BAD_DEBT"); // cumulative written-off debt (#1641)
 
 // ── Issue #669 storage keys ──────────────────────────────────────────────────
 const PNDG_WASM: Symbol = symbol_short!("PNDGWASM");
@@ -351,6 +352,8 @@ pub struct ContractState {
     pub total_loans: u64,
     /// Number of collateral records created.
     pub total_collaterals: u64,
+    /// Cumulative debt written off as bad debt by liquidations (#1641).
+    pub bad_debt_total: i128,
 }
 
 /// Aggregated result of a multi-oracle price submission.
@@ -1603,6 +1606,26 @@ impl StellarKraal {
 
         let outstanding_before = loan.outstanding;
         loan.outstanding = loan.outstanding.checked_sub(repay_amount).ok_or(Error::InvalidAmount)?;
+
+        // ── Bad debt (#1641) ───────────────────────────────────────────
+        // When the collateral (valued exactly as for the health check above)
+        // is worth less than the debt, the shortfall can never be recovered
+        // from it. Write that shortfall off the loan and record it in the
+        // BAD_DEBT accumulator instead of leaving it as unbacked debt.
+        let shortfall = outstanding_before
+            .checked_sub(eval_loan.total_collateral_value)
+            .ok_or(Error::ArithmeticOverflow)?
+            .max(0);
+        let bad_debt = shortfall.min(loan.outstanding);
+        let mut bad_debt_total: i128 = env.storage().instance().get(&BAD_DEBT).unwrap_or(0);
+        if bad_debt > 0 {
+            loan.outstanding -= bad_debt;
+            bad_debt_total = bad_debt_total
+                .checked_add(bad_debt)
+                .ok_or(Error::ArithmeticOverflow)?;
+            env.storage().instance().set(&BAD_DEBT, &bad_debt_total);
+        }
+
         if loan.outstanding == 0 {
             loan.status = LoanStatus::Liquidated;
         }
@@ -1627,8 +1650,9 @@ impl StellarKraal {
             0
         };
 
-        // Reduce tracked outstanding debt per animal type (#1637).
-        Self::reduce_outstanding_by_type(&env, &loan, repay_amount)?;
+        // Reduce tracked outstanding debt per animal type (#1637), including
+        // any amount written off as bad debt.
+        Self::reduce_outstanding_by_type(&env, &loan, repay_amount + bad_debt)?;
 
         let borrower = loan.borrower.clone();
         env.storage().persistent().set(&DataKey::Loan(loan_id), &loan);
@@ -1651,9 +1675,24 @@ impl StellarKraal {
             (loan_id, collateral_seized, bonus_bps),
         );
 
+        if bad_debt > 0 {
+            env.events().publish(
+                (symbol_short!("loan"), symbol_short!("baddebt")),
+                (loan_id, borrower.clone(), bad_debt, bad_debt_total),
+            );
+        }
+
         let _ = borrower;
 
         Ok(())
+    }
+
+    // ── get_bad_debt ──────────────────────────────────────────────────────
+    /// Cumulative debt written off as bad debt by liquidations of loans whose
+    /// collateral was worth less than the outstanding balance (#1641).
+    pub fn get_bad_debt(env: Env) -> Result<i128, Error> {
+        Self::assert_initialized(&env)?;
+        Ok(env.storage().instance().get(&BAD_DEBT).unwrap_or(0))
     }
 
     // ── set_close_factor ──────────────────────────────────────────────────
@@ -2213,6 +2252,7 @@ impl StellarKraal {
         let oracle_count = Self::get_oracles(env.clone()).len();
         let total_loans: u64 = env.storage().instance().get(&DataKey::LoanCounter).unwrap_or(0);
         let total_collaterals: u64 = env.storage().instance().get(&DataKey::CollateralCounter).unwrap_or(0);
+        let bad_debt_total: i128 = env.storage().instance().get(&BAD_DEBT).unwrap_or(0);
         Ok(ContractState {
             admin,
             token,
@@ -2222,6 +2262,7 @@ impl StellarKraal {
             oracle_count,
             total_loans,
             total_collaterals,
+            bad_debt_total,
         })
     }
 

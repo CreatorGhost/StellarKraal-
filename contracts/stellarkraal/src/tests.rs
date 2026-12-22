@@ -4147,3 +4147,154 @@ fn test_collateral_by_owner_limit_cap() {
     assert_eq!(client.get_collateral_by_owner(&owner, &0, &u32::MAX).len(), 100);
     assert_eq!(client.get_collateral_by_owner(&owner, &100, &10).len(), 1);
 }
+
+// ── bad debt accounting (#1641) ──────────────────────────────────────────
+
+/// Register `value` of cattle, borrow `principal`, then force the loan's
+/// outstanding balance to `outstanding` so it can be liquidated.
+fn open_loan_with_outstanding(
+    env: &Env,
+    cid: &Address,
+    value: i128,
+    principal: i128,
+    outstanding: i128,
+) -> (u64, Address) {
+    let client = StellarKraalClient::new(env, cid);
+    let borrower = Address::generate(env);
+    let col_id = client.register_livestock(&borrower, &symbol_short!("cattle"), &1u32, &value);
+    let loan_id = client.request_loan(&borrower, &vec![env, col_id], &principal, &None);
+    env.as_contract(cid, || {
+        let mut loan: LoanRecord = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Loan(loan_id))
+            .unwrap();
+        loan.outstanding = outstanding;
+        env.storage().persistent().set(&DataKey::Loan(loan_id), &loan);
+    });
+    (loan_id, borrower)
+}
+
+fn bad_debt_events(env: &Env) -> std::vec::Vec<(u64, Address, i128, i128)> {
+    let topic = vec![
+        env,
+        symbol_short!("loan").into_val(env),
+        symbol_short!("baddebt").into_val(env),
+    ];
+    env.events()
+        .all()
+        .iter()
+        .filter(|e| e.1 == topic)
+        .map(|e| e.2.clone().into_val(env))
+        .collect()
+}
+
+#[test]
+fn test_bad_debt_starts_at_zero() {
+    let (env, cid, admin, oracle, token, treasury) = setup();
+    init(&env, &cid, &admin, &oracle, &token, &treasury);
+    let client = StellarKraalClient::new(&env, &cid);
+    assert_eq!(client.get_bad_debt(), 0);
+    assert_eq!(client.get_state(&admin).bad_debt_total, 0);
+}
+
+#[test]
+fn test_underwater_liquidation_records_shortfall_as_bad_debt() {
+    let (env, cid, admin, oracle, token, treasury) = setup();
+    init(&env, &cid, &admin, &oracle, &token, &treasury);
+    let client = StellarKraalClient::new(&env, &cid);
+    let liquidator = Address::generate(&env);
+
+    // Collateral 1_000_000 backs 1_200_000 of debt: 200_000 can never be recovered.
+    let (loan_id, borrower) = open_loan_with_outstanding(&env, &cid, 1_000_000, 600_000, 1_200_000);
+    let per_type_before = client.get_outstanding_by_type(&symbol_short!("cattle"));
+
+    // Default close factor is 50 %, so at most 600_000 can be repaid.
+    client.liquidate(&liquidator, &loan_id, &400_000i128);
+
+    let loan = client.get_loan(&loan_id);
+    assert_eq!(loan.outstanding, 600_000, "1_200_000 - 400_000 repaid - 200_000 written off");
+    assert_eq!(loan.status, LoanStatus::Active);
+    assert_eq!(client.get_bad_debt(), 200_000);
+    assert_eq!(client.get_state(&admin).bad_debt_total, 200_000);
+    assert_eq!(
+        bad_debt_events(&env),
+        std::vec![(loan_id, borrower, 200_000i128, 200_000i128)],
+    );
+    let per_type_after = client.get_outstanding_by_type(&symbol_short!("cattle"));
+    assert_eq!(per_type_before.saturating_sub(600_000).max(0), per_type_after);
+
+    // What is left (600_000) is now covered by the collateral, so the loan
+    // is healthy again and cannot be liquidated into more bad debt.
+    assert!(client.try_liquidate(&liquidator, &loan_id, &100_000i128).is_err());
+    assert_eq!(client.get_bad_debt(), 200_000);
+}
+
+#[test]
+fn test_collateralised_liquidation_records_no_bad_debt() {
+    let (env, cid, admin, oracle, token, treasury) = setup();
+    init(&env, &cid, &admin, &oracle, &token, &treasury);
+    let client = StellarKraalClient::new(&env, &cid);
+    let liquidator = Address::generate(&env);
+
+    // Unhealthy (above the 80 % threshold) but still fully collateralised.
+    let (loan_id, _) = open_loan_with_outstanding(&env, &cid, 1_000_000, 600_000, 900_000);
+    client.liquidate(&liquidator, &loan_id, &450_000i128);
+
+    assert_eq!(client.get_loan(&loan_id).outstanding, 450_000);
+    assert_eq!(client.get_bad_debt(), 0);
+    assert_eq!(client.get_state(&admin).bad_debt_total, 0);
+    assert!(bad_debt_events(&env).is_empty());
+}
+
+#[test]
+fn test_bad_debt_write_off_closes_loan_and_accumulates_across_loans() {
+    let (env, cid, admin, oracle, token, treasury) = setup();
+    init(&env, &cid, &admin, &oracle, &token, &treasury);
+    let client = StellarKraalClient::new(&env, &cid);
+    client.set_close_factor(&admin, &10_000u32);
+    let liquidator = Address::generate(&env);
+
+    // Loan A: collateral 1_000_000, debt 1_500_000. Repaying the collateral
+    // value leaves exactly the 500_000 shortfall, which is written off.
+    let (loan_a, borrower_a) = open_loan_with_outstanding(&env, &cid, 1_000_000, 600_000, 1_500_000);
+    client.liquidate(&liquidator, &loan_a, &1_000_000i128);
+    let a = client.get_loan(&loan_a);
+    assert_eq!(a.outstanding, 0);
+    assert_eq!(a.status, LoanStatus::Liquidated);
+    assert_eq!(client.get_bad_debt(), 500_000);
+    assert_eq!(
+        bad_debt_events(&env),
+        std::vec![(loan_a, borrower_a, 500_000i128, 500_000i128)],
+    );
+
+    // Loan B: collateral 500_000, debt 800_000 -> shortfall 300_000.
+    let (loan_b, borrower_b) = open_loan_with_outstanding(&env, &cid, 500_000, 300_000, 800_000);
+    client.liquidate(&liquidator, &loan_b, &500_000i128);
+    assert_eq!(client.get_loan(&loan_b).status, LoanStatus::Liquidated);
+    assert_eq!(client.get_bad_debt(), 800_000);
+    assert_eq!(client.get_state(&admin).bad_debt_total, 800_000);
+    assert_eq!(
+        bad_debt_events(&env),
+        std::vec![
+            (loan_a, a.borrower.clone(), 500_000i128, 500_000i128),
+            (loan_b, borrower_b, 300_000i128, 800_000i128),
+        ],
+    );
+}
+
+#[test]
+fn test_bad_debt_never_exceeds_remaining_outstanding() {
+    let (env, cid, admin, oracle, token, treasury) = setup();
+    init(&env, &cid, &admin, &oracle, &token, &treasury);
+    let client = StellarKraalClient::new(&env, &cid);
+    client.set_close_factor(&admin, &10_000u32);
+    let liquidator = Address::generate(&env);
+
+    // Shortfall 500_000, but repaying 1_200_000 leaves only 300_000 owed:
+    // only that 300_000 is written off.
+    let (loan_id, _) = open_loan_with_outstanding(&env, &cid, 1_000_000, 600_000, 1_500_000);
+    client.liquidate(&liquidator, &loan_id, &1_200_000i128);
+    assert_eq!(client.get_loan(&loan_id).outstanding, 0);
+    assert_eq!(client.get_bad_debt(), 300_000);
+}

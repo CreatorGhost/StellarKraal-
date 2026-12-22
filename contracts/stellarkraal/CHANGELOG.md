@@ -16,6 +16,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 ## [Unreleased]
 
 ### Added
+- Bad-debt accounting (#1641): when `liquidate()` runs on a loan whose
+  collateral value (as used for the health check) is below the outstanding
+  balance, the unrecoverable shortfall is written off the loan, added to a
+  `BAD_DEBT` accumulator and announced with a `("loan", "baddebt")` event
+  carrying `(loan_id, borrower, amount, new_total)`. New `get_bad_debt()` view;
+  `ContractState` from `get_state()` gains `bad_debt_total: i128` (ABI change
+  for callers that decode `ContractState`).
 - `initialize()` now accepts a `twap_window_ledgers: u64` parameter so each
   deployment can tune price-smoothing at init time.  Passing `0` applies the
   720-ledger (~1 hour) default.  See [ADR-006] and
