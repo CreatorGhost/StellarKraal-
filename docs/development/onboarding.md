@@ -449,7 +449,7 @@ All CI runs via GitHub Actions. Here is every workflow and what it checks:
 ### What to expect when you open a PR
 
 1. **~15 workflows trigger** in parallel. Most complete in 1-3 minutes.
-2. **Required checks** (must pass to merge): backend-ci, frontend-ci, contracts-ci, secret-scan.
+2. **Required checks** (must pass to merge): `Backend CI Gate`, `Frontend CI Gate`, `Contracts CI Gate`, `Soroban Contract CI Gate`, and secret scan. The gate jobs always report a status, even when path-filtered jobs are skipped for unrelated changes.
 3. **Lighthouse** posts a score table as a PR comment.
 4. **Terraform plan** posts an infrastructure diff as a PR comment (if infra files changed).
 5. **Accessibility** posts contrast results as a PR comment.

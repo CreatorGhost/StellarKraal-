@@ -12,10 +12,10 @@ All workflow files live in `.github/workflows/`.
 
 | Workflow file | Trigger | Purpose |
 |---|---|---|
-| `backend-ci.yml` | Push/PR to `main` (paths: `backend/**`) | Install deps, ESLint, TypeScript compile, Jest unit tests, generate and validate Prometheus alert rules |
-| `frontend-ci.yml` | Push/PR to `main` (paths: `frontend/**`) | Install deps, contrast audit, type-check, ESLint, Prettier format check, Jest coverage, Next.js build, Lighthouse CI scores |
-| `contracts-ci.yml` | Push/PR to `main` | Rust toolchain setup, Soroban contract unit tests, release WASM build, 100 kB WASM size check |
-| `rust-ci.yml` | Push/PR to `main` (paths: `contracts/**`) | Soroban contract build + tests (with Cargo cache), `cargo-fuzz` on `interest_rate` for 60 s, uploads crash artifacts on failure |
+| `backend-ci.yml` | Push to `main` (paths: `backend/**`); PR (path-filtered jobs behind required `Backend CI Gate`) | Install deps, ESLint, TypeScript compile, Jest unit tests, generate and validate Prometheus alert rules |
+| `frontend-ci.yml` | Push to `main` (paths: `frontend/**`); PR (path-filtered jobs behind required `Frontend CI Gate`) | Install deps, contrast audit, type-check, ESLint, Prettier format check, Jest coverage, Next.js build, Lighthouse CI scores |
+| `contracts-ci.yml` | Push to `main` (paths: `contracts/**`); PR (path-filtered jobs behind required `Contracts CI Gate`) | Rust toolchain setup, Soroban contract unit tests, release WASM build, 100 kB WASM size check |
+| `rust-ci.yml` | Push to `main` (paths: `contracts/**`); PR (path-filtered jobs behind required `Soroban Contract CI Gate`) | Soroban contract build + tests (with Cargo cache), `cargo-fuzz` on `interest_rate` for 60 s, uploads crash artifacts on failure |
 | `integration-tests.yml` | Push/PR to `main` | Backend Jest integration tests (`*.integration.test.ts`) run in-band with 60 s timeout, annotates PR with failures, uploads coverage |
 | `openapi-check.yml` | Push/PR to `main` (paths: routes, services, `openapi.json`) | Validates `backend/openapi.json` with Redocly, checks `info.version` matches `package.json`, probes all spec routes against a live backend instance |
 
@@ -118,6 +118,7 @@ flowchart TD
 ### Key pipeline properties
 
 - Every PR must pass backend CI, frontend CI, contracts CI, integration tests, OpenAPI validation, and secret scan before merge.
+- Backend, frontend, and contract CI workflows use path filtering so unrelated PRs skip expensive jobs, while an always-running `* Gate` job (`Backend CI Gate`, `Frontend CI Gate`, `Contracts CI Gate`, `Soroban Contract CI Gate`) reports the required status. Configure branch protection to require the gate jobs rather than the individual path-filtered jobs.
 - Staging deploys automatically on every push to `main` — no manual step required.
 - Production deployment (`deploy.yml` blue-green) is triggered by push to `main` but uses a blue-green strategy with a 30-minute health observation window.
 - Terraform production apply (`terraform.yml`) requires **manual approval** via the `production` GitHub Environment protection rule.

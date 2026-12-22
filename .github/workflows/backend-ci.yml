@@ -10,11 +10,9 @@ on:
       - '.github/workflows/reusable-docker-build.yml'
   pull_request:
     branches: [main]
-    paths:
-      - 'backend/**'
-      - '.github/workflows/backend-ci.yml'
-      - '.github/workflows/reusable-node-setup.yml'
-      - '.github/workflows/reusable-docker-build.yml'
+    # Path filtering is applied by the `changes` job below (instead of a
+    # workflow-level `paths` filter) so the required `Backend CI Gate` job
+    # always runs and reports a status, even when no backend files changed.
 
 # Concurrency (issue #1502): group runs by branch/ref so a new push
 # cancels stale, in-progress runs on the same branch (PRs and feature
@@ -24,8 +22,34 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
+  changes:
+    name: Detect changed paths
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      # Pushes only trigger this workflow when `paths` matched, so they always
+      # need the backend jobs. Pull requests always run the workflow and use
+      # dorny/paths-filter to decide whether backend jobs are needed.
+      changed: ${{ github.event_name != 'pull_request' || steps.filter.outputs.backend == 'true' }}
+    steps:
+      - name: Filter changed paths
+        id: filter
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            backend:
+              - 'backend/**'
+              - '.github/workflows/backend-ci.yml'
+              - '.github/workflows/reusable-node-setup.yml'
+              - '.github/workflows/reusable-docker-build.yml'
+
   node-setup:
     name: Node setup
+    needs: changes
+    if: needs.changes.outputs.changed == 'true'
     uses: ./.github/workflows/reusable-node-setup.yml
     with:
       working-directory: backend
@@ -283,3 +307,51 @@ jobs:
       tags: backend:ci
       cache-key-suffix: backend
       push: false
+
+  gate:
+    name: Backend CI Gate
+    if: always()
+    needs: [changes, node-setup, lint, type-check, migrate, test, build, docker]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify backend CI result
+        env:
+          CHANGED: ${{ needs.changes.outputs.changed }}
+          CHANGES_RESULT: ${{ needs.changes.result }}
+        run: |
+          set -euo pipefail
+          if [[ "$CHANGES_RESULT" != "success" ]]; then
+            echo "::error::Change detection job failed ($CHANGES_RESULT)"
+            exit 1
+          fi
+
+          failed=0
+          while IFS='=' read -r name result; do
+            if [[ "$CHANGED" == "true" ]]; then
+              if [[ "$result" != "success" ]]; then
+                echo "::error::Job '$name' did not succeed (result: $result)"
+                failed=1
+              fi
+            elif [[ "$result" == "failure" || "$result" == "cancelled" ]]; then
+              echo "::error::Job '$name' $result unexpectedly"
+              failed=1
+            fi
+          done <<EOF
+          node-setup=${{ needs.node-setup.result }}
+          lint=${{ needs.lint.result }}
+          type-check=${{ needs.type-check.result }}
+          migrate=${{ needs.migrate.result }}
+          test=${{ needs.test.result }}
+          build=${{ needs.build.result }}
+          docker=${{ needs.docker.result }}
+          EOF
+
+          if [[ "$failed" -ne 0 ]]; then
+            exit 1
+          fi
+
+          if [[ "$CHANGED" == "true" ]]; then
+            echo "Backend CI passed."
+          else
+            echo "No backend-related paths changed; backend CI jobs skipped."
+          fi
