@@ -32,7 +32,7 @@ const circuitBreakerOptions = {
  * and forwarded as X-Correlation-ID metadata on each RPC call.
  */
 const rpcMethods = {
-  getAccount: async (address: string) => {
+  getAccount: async (address: string, options?: { bypassCache?: boolean }) => {
     const correlationId = getCorrelationId();
     logger.debug("RPC getAccount", { address, correlationId });
 
@@ -48,7 +48,7 @@ const rpcMethods = {
         });
 
         try {
-          return await getAccountFromHorizon(address);
+          return await getAccountFromHorizon(address, options);
         } catch (horizonError) {
           logger.error("Both Soroban RPC and Horizon failed for getAccount", {
             address,
@@ -174,8 +174,8 @@ const getEventsBreaker = new CircuitBreaker(
  */
 export const rpcClient = {
   // Every call is timed into the contract_rpc_duration_seconds histogram.
-  getAccount: (address: string) =>
-    timeContractRpc("getAccount", () => getAccountBreaker.fire(address)),
+  getAccount: (address: string, options?: { bypassCache?: boolean }) =>
+    timeContractRpc("getAccount", () => getAccountBreaker.fire(address, options)),
   prepareTransaction: (tx: any) =>
     timeContractRpc("prepareTransaction", () => prepareTransactionBreaker.fire(tx)),
   simulateTransaction: (tx: any) =>

@@ -86,6 +86,13 @@ export const dataRetentionRowsPurgedTotal = new Counter({
   registers: [registry],
 });
 
+/** Total number of database queries that exceeded the SLOW_QUERY_MS threshold. */
+export const dbSlowQueriesTotal = new Counter({
+  name: "db_slow_queries_total",
+  help: "Total number of database queries exceeding the slow query threshold",
+  registers: [registry],
+});
+
 // ── Loan Lifecycle Metrics ────────────────────────────────────────────────────
 
 /**

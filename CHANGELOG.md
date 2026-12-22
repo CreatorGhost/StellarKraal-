@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Frontend CI now enforces a gzipped client JS bundle size budget and fails the build when it is exceeded ([#1725](https://github.com/teslims2/StellarKraal-/issues/1725)).
 - Production logs are emitted as JSON to stdout for central collection (Loki/CloudWatch), with `LOG_SHIPPING` to disable local rotating files ([#1761](https://github.com/Mystery-CLI/StellarKraal-/issues/1761)).
 - Contract storage-size budget test that records `env.budget()` for `request_loan`, `repay_loan` and `liquidate` and fails CI when any measurement exceeds its stored baseline by more than 10% ([#1651](https://github.com/teslims2/StellarKraal-/issues/1651)).
+- Slow database queries exceeding `SLOW_QUERY_MS` are now logged with a parameterized statement and counted in the `db_slow_queries_total` metric ([#1695](https://github.com/Mystery-CLI/StellarKraal-/issues/1695)).
+- Horizon account lookups are now cached per account for 5 seconds, with an opt-out for post-transaction reads ([#1694](https://github.com/Mystery-CLI/StellarKraal-/issues/1694)).
 - A responsive dashboard metrics strip for active loans, total collateral value, and at-risk loans, with links to the corresponding detail views ([#1433](https://github.com/Mystery-CLI/StellarKraal-/issues/1433)).
 - A `repay_sequence` fuzz target covering loan repayment and extension sequencing, with a seed corpus and CI matrix entry ([#1648](https://github.com/teslims2/StellarKraal-/issues/1648)).
 
