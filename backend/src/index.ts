@@ -66,6 +66,8 @@ import { auditMiddleware, redact, auditLogger } from './middleware/audit';
 import { registerSignalHandlers } from './utils/gracefulShutdown';
 import { requestDrainingMiddleware } from './middleware/requestDraining';
 import { shutdownGuardMiddleware } from './middleware/shutdownGuard';
+import { tracingMiddleware } from './middleware/tracing';
+import { initTracing, shutdownTracing } from './utils/tracing';
 import { authRouter, jwtMiddleware } from './middleware/auth';
 import { timeoutMiddleware } from './middleware/timeout';
 import {
@@ -152,7 +154,11 @@ const startTime = Date.now();
 
 const app = express();
 
+// OpenTelemetry tracing (no-op unless OTEL_EXPORTER_OTLP_ENDPOINT is set)
+initTracing();
+
 // Startup warning for CORS misconfiguration
+app.use(tracingMiddleware);
 app.use(helmetMiddleware);
 app.use(requestIdMiddleware);
 app.use(corsMiddleware);
@@ -2496,6 +2502,7 @@ if (process.env.NODE_ENV !== 'test') {
   registerSignalHandlers(httpServer, {
     shutdownTimeoutMs: SHUTDOWN_TIMEOUT_MS,
     healthFactorTask,
+    onShutdownComplete: shutdownTracing,
   });
 }
 

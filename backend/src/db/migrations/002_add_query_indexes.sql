@@ -1,3 +1,6 @@
+-- DEPRECATED: consolidated into backend/migrations/20261201000000-add-query-indexes.
+-- Kept only for reference; do not add new migrations to this directory.
+
 -- Migration 002: Add indexes on frequently filtered columns for collateral and loan queries.
 -- Targets the owner, animal_type, and status filters used by the list endpoints.
 

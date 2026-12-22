@@ -1,5 +1,6 @@
--- Migration 001: Add soft delete support to loans and collateral tables
--- Run this against your production database when deploying soft-delete feature.
+-- DEPRECATED: superseded by backend/migrations/20260426000000-add-soft-delete
+-- and backend/migrations/20260526000000-add-soft-delete. Kept only for
+-- reference; do not add new migrations to this directory.
 
 ALTER TABLE collaterals ADD COLUMN IF NOT EXISTS "deletedAt" TEXT DEFAULT NULL;
 ALTER TABLE loans       ADD COLUMN IF NOT EXISTS "deletedAt" TEXT DEFAULT NULL;

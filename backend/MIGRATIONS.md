@@ -73,6 +73,13 @@ npm run migrate:reset
 
 ## Migration Files
 
+### Single Migration Directory
+
+`backend/migrations/` is the **only** migration directory, driven by
+`db-migrate` via `backend/database.json` and `backend/src/db/migrationRunner.ts`.
+The legacy `backend/src/db/migrations/*.sql` scripts are deprecated and kept
+for reference only — do not add new migrations there.
+
 ### Existing Migrations
 
 1. **20260425000000-initial-schema** - Creates base tables
@@ -85,6 +92,32 @@ npm run migrate:reset
    - Adds `deleted_at` column to `collaterals`
    - Adds `deleted_at` column to `loans`
    - Creates indexes for soft-delete queries
+
+3. **20260526000000-add-soft-delete** - Adds `deletedAt` columns (camelCase variant)
+
+4. **20260924000000-add-webhook-deliveries** - Webhook delivery tracking
+
+5. **20261016000000-add-refresh-tokens** - Refresh token storage
+
+6. **20261016000001-add-loan-repayment-submissions** - Loan repayment submissions
+
+7. **20261101000000-add-idempotency-keys** - Idempotency key storage
+
+8. **20261119000000-add-loan-config** - Runtime loan origination fee config
+
+9. **20261201000000-add-query-indexes** - Indexes on filtered collateral/loan columns
+   (consolidated from `src/db/migrations/002_add_query_indexes.sql`)
+
+10. **20261201000001-add-loan-pause** - `loan_pause_log` audit table
+    (consolidated from `src/db/migrations/003_add_loan_pause.sql`)
+
+### Runbook: migrating existing environments
+
+Environments that previously applied the legacy `src/db/migrations/*.sql`
+scripts by hand need no manual action: the consolidated migrations use
+`CREATE INDEX IF NOT EXISTS` / `CREATE TABLE IF NOT EXISTS`, so they are
+idempotent. Run `npm run migrate:dev` (or `npm run migrate:prod`) once and
+`db-migrate` records them in `knex_migrations`.
 
 ### Migration Structure
 

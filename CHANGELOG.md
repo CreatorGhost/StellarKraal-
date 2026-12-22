@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Contract storage-size budget test that records `env.budget()` for `request_loan`, `repay_loan` and `liquidate` and fails CI when any measurement exceeds its stored baseline by more than 10% ([#1651](https://github.com/teslims2/StellarKraal-/issues/1651)).
 - Slow database queries exceeding `SLOW_QUERY_MS` are now logged with a parameterized statement and counted in the `db_slow_queries_total` metric ([#1695](https://github.com/Mystery-CLI/StellarKraal-/issues/1695)).
 - Horizon account lookups are now cached per account for 5 seconds, with an opt-out for post-transaction reads ([#1694](https://github.com/Mystery-CLI/StellarKraal-/issues/1694)).
+- OpenTelemetry distributed tracing for HTTP requests, database queries and Soroban RPC calls, enabled when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, with a collector config in `observability/` ([#1699](https://github.com/teslims2/StellarKraal-/issues/1699)).
 - A responsive dashboard metrics strip for active loans, total collateral value, and at-risk loans, with links to the corresponding detail views ([#1433](https://github.com/Mystery-CLI/StellarKraal-/issues/1433)).
 - A `repay_sequence` fuzz target covering loan repayment and extension sequencing, with a seed corpus and CI matrix entry ([#1648](https://github.com/teslims2/StellarKraal-/issues/1648)).
 - Webhook subscribers can now choose which event types they receive; unsubscribed events are skipped and unknown event names are rejected at registration ([#1678](https://github.com/teslims2/StellarKraal-/issues/1678)).
@@ -27,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Replaced the phone-width hamburger navigation with four keyboard-accessible bottom tabs and iOS safe-area spacing ([#1088](https://github.com/Mystery-CLI/StellarKraal-/issues/1088)).
 - Standardized release notes on Keep a Changelog categories and configured release-please to group Conventional Commit types ([#1435](https://github.com/Mystery-CLI/StellarKraal-/issues/1435)).
 - Merged the uptime monitoring and static status page workflows into a single `uptime.yml` workflow that runs a matrix of targets ([#1748](https://github.com/teslims2/StellarKraal-/issues/1748)).
+- Database migrations now live in a single `backend/migrations` directory with one runner; existing environments migrate cleanly ([#1697](https://github.com/Mystery-CLI/StellarKraal-/issues/1697)).
 
 ### Fixed
 - Sortable DataTable column headers are now keyboard-accessible buttons with `aria-sort`, toggling sort with Enter or Space ([#1734](https://github.com/Mystery-CLI/StellarKraal-/issues/1734)).

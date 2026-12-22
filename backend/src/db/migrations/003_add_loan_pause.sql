@@ -1,3 +1,6 @@
+-- DEPRECATED: consolidated into backend/migrations/20261201000001-add-loan-pause.
+-- Kept only for reference; do not add new migrations to this directory.
+
 -- Migration 003: Add pause support to loans.
 -- Adds a 'paused' status value and a dedicated pause_log table for audit purposes.
 
