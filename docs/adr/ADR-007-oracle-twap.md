@@ -30,7 +30,7 @@ We implement a **rolling TWAP window** over oracle price submissions and use the
    TWAP = sum(prices in window) / count(prices in window)
    ```
 
-3. The **window** is configurable by the admin via `set_twap_window(admin, window_seconds)`. The default is **3,600 seconds (1 hour)**.
+3. The **window** is configurable by the admin via `set_twap_window(admin, window_ledgers)`. The window is measured in **ledgers**; the default is `DEFAULT_TWAP_WINDOW` = **720 ledgers (~1 hour)**.
 4. When a new price arrives outside the previous window (i.e., the window has expired and rolled), the history is reset and the TWAP initialises with only the new price.
 5. `get_twap_data()` returns a `TWAPData` struct with three fields:
    - `current_price` — the most recently accepted spot price.

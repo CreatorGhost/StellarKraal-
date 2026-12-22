@@ -492,13 +492,13 @@ Both limits are configurable at runtime by the admin via `set_loan_limits`.
 - Description: Update the TWAP averaging window. Must be > 0.
 - Parameters:
   - `admin` — admin address.
-  - `window_ledgers` — window length in ledgers (seconds).
+  - `window_ledgers` — window length in ledgers (not seconds).
 - Returns: `Result<(), Error>`.
 - State changes: updates `TWAP_WINDOW`, emits `(TWAP, winUpd)` event.
 - Errors: `InvalidAmount` if `window_ledgers == 0`.
 
 ### `get_twap_window(env)`
-- Description: Return the current TWAP window in ledgers. Defaults to 720 if unset.
+- Description: Return the current TWAP window in ledgers. Defaults to `DEFAULT_TWAP_WINDOW` (720 ledgers) if unset.
 - Parameters: none.
 - Returns: `u64`.
 - State changes: none.

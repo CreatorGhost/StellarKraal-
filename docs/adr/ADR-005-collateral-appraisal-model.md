@@ -126,7 +126,7 @@ Contract entry points relevant to this decision:
 | `submit_price(oracle, price, price_timestamp)` | Single-oracle price submission with bounds/staleness/deviation validation |
 | `submit_oracle_prices(submitter, prices)` | Multi-oracle median submission (ADR-006) |
 | `set_oracle_config(admin, config)` | Configure price bounds, staleness threshold, max deviation |
-| `set_twap_window(admin, window_seconds)` | Configure TWAP smoothing window |
+| `set_twap_window(admin, window_ledgers)` | Configure TWAP smoothing window (in ledgers) |
 | `get_twap_data()` | Returns `{ current_price, twap_price, last_update }` |
 
 ## Consequences

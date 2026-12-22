@@ -3616,6 +3616,32 @@ fn test_submit_price_non_oracle_rejected() {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
+// ── #1624 TWAP window default ─────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// A freshly initialized contract reports the default TWAP window (in ledgers).
+#[test]
+fn test_get_twap_window_returns_initialized_default() {
+    let (env, cid, admin, oracle, token, treasury) = setup();
+    init(&env, &cid, &admin, &oracle, &token, &treasury);
+    let client = StellarKraalClient::new(&env, &cid);
+
+    assert_eq!(client.get_twap_window(), DEFAULT_TWAP_WINDOW);
+    assert_eq!(DEFAULT_TWAP_WINDOW, 720u64);
+}
+
+/// set_twap_window round-trips through get_twap_window.
+#[test]
+fn test_set_twap_window_round_trip() {
+    let (env, cid, admin, oracle, token, treasury) = setup();
+    init(&env, &cid, &admin, &oracle, &token, &treasury);
+    let client = StellarKraalClient::new(&env, &cid);
+
+    client.set_twap_window(&admin, &1_440u64);
+    assert_eq!(client.get_twap_window(), 1_440u64);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
 // ── #1046 Liquidation bonus ───────────────────────────────────────────────
 // ═══════════════════════════════════════════════════════════════════════════
 

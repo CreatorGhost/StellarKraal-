@@ -25,6 +25,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - `get_twap_window()` — returns the current TWAP window in ledgers. (closes #705)
 
 ### Changed
+- TWAP window default unified on a single `DEFAULT_TWAP_WINDOW` constant
+  (720 ledgers, ~1 hour). `initialize()` previously stored 3600 while
+  `get_twap_window()`/`set_twap_window()` fell back to 720; the window is now
+  consistently measured in **ledgers** everywhere. (closes #1624)
 - All fee multiplications in `request_loan` and `repay_loan` now use
   `checked_mul`, returning `Error::InvalidAmount` on overflow instead of
   panicking or silently wrapping. (closes #706)

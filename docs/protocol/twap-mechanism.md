@@ -33,7 +33,7 @@ Where:
 
 ### Window Management
 
-- **Default Window**: 720 ledgers (~1 hour at ~5 s/ledger)
+- **Default Window**: `DEFAULT_TWAP_WINDOW` = 720 ledgers (~1 hour at ~5 s/ledger). The window is always measured in **ledgers**, never seconds.
 - **Configurable at init**: Pass `twap_window_ledgers` to `initialize()` (v1.1.0+)
 - **Configurable post-deploy**: Admin can adjust via `set_twap_window()`
 - **Rolling**: Window slides forward as new prices are submitted
