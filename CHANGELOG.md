@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- OpenTelemetry distributed tracing for HTTP requests, database queries and Soroban RPC calls, enabled when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, with a collector config in `observability/` ([#1699](https://github.com/teslims2/StellarKraal-/issues/1699)).
 - A responsive dashboard metrics strip for active loans, total collateral value, and at-risk loans, with links to the corresponding detail views ([#1433](https://github.com/Mystery-CLI/StellarKraal-/issues/1433)).
 
 ### Changed

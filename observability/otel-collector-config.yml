@@ -1,0 +1,55 @@
+# OpenTelemetry Collector configuration for StellarKraal (issue #1699).
+#
+# Receives OTLP traces from the backend (OTEL_EXPORTER_OTLP_ENDPOINT) and
+# forwards them to a tracing backend. Point the `otlp/jaeger` exporter at your
+# collector/Tempo/Jaeger endpoint, or swap it for your vendor exporter.
+#
+# Run locally:
+#   docker run --rm -p 4317:4317 -p 4318:4318 \
+#     -v "$PWD/observability/otel-collector-config.yml:/etc/otelcol/config.yml:ro" \
+#     otel/opentelemetry-collector-contrib:0.115.1 --config=/etc/otelcol/config.yml
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  batch:
+    timeout: 5s
+    send_batch_size: 512
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 512
+  # Drop health-check noise so traces stay focused on real traffic.
+  filter/health:
+    error_mode: ignore
+    traces:
+      span:
+        - 'attributes["http.route"] == "/health"'
+        - 'attributes["http.route"] == "/api/health"'
+
+exporters:
+  # Debug output: prints spans to the collector's stdout.
+  debug:
+    verbosity: basic
+  # OTLP/HTTP forwarder. Override the endpoint for your tracing backend.
+  otlphttp:
+    endpoint: ${env:OTEL_TRACES_BACKEND_ENDPOINT:-http://jaeger:4318}
+    tls:
+      insecure: true
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+service:
+  extensions: [health_check]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, filter/health, batch]
+      exporters: [debug, otlphttp]

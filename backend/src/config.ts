@@ -135,6 +135,14 @@ const envSchema = z.object({
   LOG_MAX_FILES: z.string().regex(/^\d+$/, 'LOG_MAX_FILES must be a number').default('7'),
   // Log rotation: maximum size of a single log file before rotation (e.g., "10m")
   LOG_MAX_SIZE: z.string().default('10m'),
+  /**
+   * OTLP/HTTP collector endpoint. When set, the OpenTelemetry SDK is
+   * initialised and HTTP, DB and Soroban RPC spans are exported to it.
+   * Example: "http://localhost:4318/v1/traces"
+   */
+  OTEL_EXPORTER_OTLP_ENDPOINT: z.string().url('OTEL_EXPORTER_OTLP_ENDPOINT must be a valid URL').optional(),
+  /** Service name reported on exported spans. @default "stellar-kraal-backend" */
+  OTEL_SERVICE_NAME: z.string().min(1).default('stellar-kraal-backend'),
   /** Optional bearer token protecting the Prometheus `/metrics` endpoint.
    *  When unset, `/metrics` remains unauthenticated (dev/local only). */
   METRICS_TOKEN: z.string().optional(),
