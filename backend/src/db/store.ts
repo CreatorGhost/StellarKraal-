@@ -987,6 +987,107 @@ export function setUserRole(walletAddress: string, role: UserRole): UserProfile 
  */
 const ledgerCursorTable: Map<string, number> = new Map();
 
+// ── Durable ledger cursor persistence ─────────────────────────────────────────
+// The cursor is mirrored to the SQLite/Postgres layer so the contract event
+// listener resumes from the last processed ledger after a restart (#1664).
+// The in-memory map stays as a synchronous read cache; writes are persisted
+// best-effort and rehydrated on first read.
+
+const LEDGER_CURSOR_TABLE = 'ledger_cursors';
+let ledgerCursorHydrated = false;
+
+function ledgerCursorSqliteFile(): string {
+  if (process.env.DB_FILE) return process.env.DB_FILE;
+  if (process.env.DATABASE_URL?.startsWith('sqlite:')) {
+    return process.env.DATABASE_URL.slice('sqlite:'.length);
+  }
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  return require('path').join(__dirname, '../../dev.sqlite3');
+}
+
+function isPgDriver(): boolean {
+  const url = process.env.DATABASE_URL;
+  return !!url && (url.startsWith('postgres://') || url.startsWith('postgresql://'));
+}
+
+function runSqlite(sql: string, params: unknown[] = []): Promise<void> {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const sqlite = require('sqlite3') as typeof import('sqlite3');
+  return new Promise<void>((resolve, reject) => {
+    const db = new sqlite.Database(ledgerCursorSqliteFile(), (err) => {
+      if (err) return reject(err);
+      db.run(sql, params, (runErr) => {
+        db.close(() => (runErr ? reject(runErr) : resolve()));
+      });
+    });
+  });
+}
+
+function readSqlite<T>(sql: string, params: unknown[] = []): Promise<T[]> {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const sqlite = require('sqlite3') as typeof import('sqlite3');
+  return new Promise<T[]>((resolve, reject) => {
+    const db = new sqlite.Database(ledgerCursorSqliteFile(), (err) => {
+      if (err) return reject(err);
+      db.all(sql, params, (queryErr: Error | null, rows: T[]) => {
+        db.close(() => (queryErr ? reject(queryErr) : resolve(rows)));
+      });
+    });
+  });
+}
+
+async function persistLedgerCursor(key: string, ledger: number): Promise<void> {
+  try {
+    if (isPgDriver()) {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { pgQuery } = require('./database') as typeof import('./database');
+      await pgQuery(
+        `INSERT INTO ${LEDGER_CURSOR_TABLE} (key, ledger) VALUES ($1, $2)
+         ON CONFLICT (key) DO UPDATE SET ledger = EXCLUDED.ledger`,
+        [key, ledger]
+      );
+      return;
+    }
+    await runSqlite(
+      `CREATE TABLE IF NOT EXISTS ${LEDGER_CURSOR_TABLE} (key TEXT PRIMARY KEY, ledger INTEGER NOT NULL)`
+    );
+    await runSqlite(
+      `INSERT INTO ${LEDGER_CURSOR_TABLE} (key, ledger) VALUES (?, ?)
+       ON CONFLICT(key) DO UPDATE SET ledger = excluded.ledger`,
+      [key, ledger]
+    );
+  } catch {
+    // Persistence is best-effort; the in-memory cache remains authoritative
+    // for the current process so event processing is never blocked.
+  }
+}
+
+async function hydrateLedgerCursors(): Promise<void> {
+  if (ledgerCursorHydrated) return;
+  ledgerCursorHydrated = true;
+  try {
+    let rows: { key: string; ledger: number }[] = [];
+    if (isPgDriver()) {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { pgQuery } = require('./database') as typeof import('./database');
+      rows = await pgQuery<{ key: string; ledger: number }>(
+        `SELECT key, ledger FROM ${LEDGER_CURSOR_TABLE}`
+      );
+    } else {
+      rows = await readSqlite<{ key: string; ledger: number }>(
+        `SELECT key, ledger FROM ${LEDGER_CURSOR_TABLE}`
+      );
+    }
+    for (const row of rows) {
+      if (!ledgerCursorTable.has(row.key)) {
+        ledgerCursorTable.set(row.key, Number(row.ledger));
+      }
+    }
+  } catch {
+    // Table may not exist yet on a fresh database — start from 0.
+  }
+}
+
 /**
  * Persist the last processed ledger sequence for a given cursor key.
  * Called by the contract event listener after successfully processing events
@@ -997,6 +1098,7 @@ const ledgerCursorTable: Map<string, number> = new Map();
  */
 export function setLedgerCursor(key: string, ledger: number): void {
   ledgerCursorTable.set(key, ledger);
+  void persistLedgerCursor(key, ledger);
 }
 
 /**
@@ -1007,5 +1109,17 @@ export function setLedgerCursor(key: string, ledger: number): void {
  * @returns The last persisted ledger sequence, or `0` if not yet set.
  */
 export function getLedgerCursor(key: string): number {
+  if (!ledgerCursorHydrated) {
+    void hydrateLedgerCursors();
+  }
   return ledgerCursorTable.get(key) ?? 0;
+}
+
+/**
+ * Await hydration of persisted ledger cursors from the database.
+ * Useful for callers (and tests) that need the durable value immediately
+ * after a restart before the first event poll.
+ */
+export async function loadLedgerCursors(): Promise<void> {
+  await hydrateLedgerCursors();
 }

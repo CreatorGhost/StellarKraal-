@@ -3,51 +3,27 @@
 /**
  * Loan state machine.
  *
+ * Re-exports the single source of truth from `src/loanStateMachine.ts`.
  * Documented state diagram:
  *
- *   pending  -> approved | rejected | cancelled
+ *   pending  -> approved | active | cancelled
  *   approved -> active   | cancelled
- *   active   -> repaid   | defaulted
- *   repaid   -> (terminal)
- *   rejected -> (terminal)
- *   cancelled-> (terminal)
- *   defaulted-> (terminal)
+ *   active   -> repaid   | liquidated | at_risk | defaulted
+ *   at_risk  -> repaid   | liquidated | active   | defaulted
+ *   defaulted-> liquidated | repaid
+ *   repaid / liquidated / cancelled -> (terminal)
  */
 
-const LOAN_STATES = Object.freeze({
-  PENDING: 'pending',
-  APPROVED: 'approved',
-  ACTIVE: 'active',
-  REPAID: 'repaid',
-  REJECTED: 'rejected',
-  CANCELLED: 'cancelled',
-  DEFAULTED: 'defaulted',
-});
+const {
+  LOAN_STATES,
+  TRANSITIONS,
+  InvalidLoanTransitionError,
+  isKnownState,
+  canTransition,
+  assertTransition,
+} = require('../loanStateMachine');
 
-const VALID_TRANSITIONS = Object.freeze({
-  [LOAN_STATES.PENDING]: [
-    LOAN_STATES.APPROVED,
-    LOAN_STATES.REJECTED,
-    LOAN_STATES.CANCELLED,
-  ],
-  [LOAN_STATES.APPROVED]: [LOAN_STATES.ACTIVE, LOAN_STATES.CANCELLED],
-  [LOAN_STATES.ACTIVE]: [LOAN_STATES.REPAID, LOAN_STATES.DEFAULTED],
-  [LOAN_STATES.REPAID]: [],
-  [LOAN_STATES.REJECTED]: [],
-  [LOAN_STATES.CANCELLED]: [],
-  [LOAN_STATES.DEFAULTED]: [],
-});
-
-class InvalidLoanTransitionError extends Error {
-  constructor(fromState, toState) {
-    super(`Invalid loan state transition: ${fromState} -> ${toState}`);
-    this.name = 'InvalidLoanTransitionError';
-    this.code = 'INVALID_LOAN_TRANSITION';
-    this.status = 422;
-    this.fromState = fromState;
-    this.toState = toState;
-  }
-}
+const VALID_TRANSITIONS = TRANSITIONS;
 
 class LoanStateMachine {
   static get states() {
@@ -59,21 +35,15 @@ class LoanStateMachine {
   }
 
   static isKnownState(state) {
-    return Object.prototype.hasOwnProperty.call(VALID_TRANSITIONS, state);
+    return isKnownState(state);
   }
 
   static canTransition(fromState, toState) {
-    if (!LoanStateMachine.isKnownState(fromState)) {
-      return false;
-    }
-    return VALID_TRANSITIONS[fromState].includes(toState);
+    return canTransition(fromState, toState);
   }
 
   static assertTransition(fromState, toState) {
-    if (!LoanStateMachine.canTransition(fromState, toState)) {
-      throw new InvalidLoanTransitionError(fromState, toState);
-    }
-    return toState;
+    return assertTransition(fromState, toState);
   }
 
   static nextStates(fromState) {

@@ -3,50 +3,24 @@
 /**
  * Loan state machine.
  *
- * Defines every valid loan state transition and provides a guard that
- * service-layer code can use to reject invalid transitions before they
- * reach persistence. Invalid transitions throw a typed
- * `InvalidLoanTransitionError` which the API layer maps to HTTP 422.
+ * Thin compatibility wrapper around the single source of truth in
+ * `src/loanStateMachine.ts`. The transition table, state list and error
+ * type all live there; this module only re-exports them in the CommonJS
+ * shape that legacy service-layer code expects.
  */
 
-const LOAN_STATES = Object.freeze({
-  PENDING: 'pending',
-  APPROVED: 'approved',
-  ACTIVE: 'active',
-  REPAID: 'repaid',
-  DEFAULTED: 'defaulted',
-  LIQUIDATED: 'liquidated',
-  CANCELLED: 'cancelled',
-});
+const {
+  LOAN_STATES,
+  TRANSITIONS,
+  INVALID_LOAN_TRANSITION_CODE,
+  InvalidLoanTransitionError,
+  isKnownState,
+  canTransition,
+  assertTransition,
+} = require('../loanStateMachine');
 
-const VALID_TRANSITIONS = Object.freeze({
-  [LOAN_STATES.PENDING]: [LOAN_STATES.APPROVED, LOAN_STATES.CANCELLED],
-  [LOAN_STATES.APPROVED]: [LOAN_STATES.ACTIVE, LOAN_STATES.CANCELLED],
-  [LOAN_STATES.ACTIVE]: [
-    LOAN_STATES.REPAID,
-    LOAN_STATES.DEFAULTED,
-    LOAN_STATES.LIQUIDATED,
-  ],
-  [LOAN_STATES.DEFAULTED]: [LOAN_STATES.LIQUIDATED, LOAN_STATES.REPAID],
-  [LOAN_STATES.REPAID]: [],
-  [LOAN_STATES.LIQUIDATED]: [],
-  [LOAN_STATES.CANCELLED]: [],
-});
-
-const ERROR_CODE = 'INVALID_LOAN_TRANSITION';
-
-class InvalidLoanTransitionError extends Error {
-  constructor(fromState, toState) {
-    super(
-      `Invalid loan state transition from "${fromState}" to "${toState}"`
-    );
-    this.name = 'InvalidLoanTransitionError';
-    this.code = ERROR_CODE;
-    this.statusCode = 422;
-    this.fromState = fromState;
-    this.toState = toState;
-  }
-}
+const VALID_TRANSITIONS = TRANSITIONS;
+const ERROR_CODE = INVALID_LOAN_TRANSITION_CODE;
 
 class LoanStateMachine {
   static get states() {
@@ -58,7 +32,7 @@ class LoanStateMachine {
   }
 
   static isKnownState(state) {
-    return Object.prototype.hasOwnProperty.call(VALID_TRANSITIONS, state);
+    return isKnownState(state);
   }
 
   static allowedTransitions(fromState) {
@@ -66,10 +40,7 @@ class LoanStateMachine {
   }
 
   static canTransition(fromState, toState) {
-    if (!LoanStateMachine.isKnownState(fromState)) {
-      return false;
-    }
-    return LoanStateMachine.allowedTransitions(fromState).includes(toState);
+    return canTransition(fromState, toState);
   }
 
   /**
@@ -77,10 +48,7 @@ class LoanStateMachine {
    * transition is not permitted by the state diagram.
    */
   static assertTransition(fromState, toState) {
-    if (!LoanStateMachine.canTransition(fromState, toState)) {
-      throw new InvalidLoanTransitionError(fromState, toState);
-    }
-    return toState;
+    return assertTransition(fromState, toState);
   }
 }
 

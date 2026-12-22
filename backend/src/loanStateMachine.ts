@@ -1,7 +1,15 @@
 import logger from "./utils/logger";
 import { stellarkraalLoanStateTransitionsTotal } from "./metrics";
 
-export type LoanStatus = "pending" | "active" | "repaid" | "liquidated" | "at_risk";
+export type LoanStatus =
+  | "pending"
+  | "approved"
+  | "active"
+  | "repaid"
+  | "liquidated"
+  | "at_risk"
+  | "defaulted"
+  | "cancelled";
 
 export type TransitionTrigger = "job" | "api" | "liquidation";
 
@@ -76,14 +84,61 @@ export class InvalidTransitionError extends Error {
   }
 }
 
-// Valid transitions: from → allowed next states
-const TRANSITIONS: Record<LoanStatus, LoanStatus[]> = {
-  pending: ["active"],
-  active: ["repaid", "liquidated", "at_risk"],
-  at_risk: ["repaid", "liquidated", "active"],
+// Valid transitions: from → allowed next states.
+// Single source of truth for loan state transitions (reconciled from the
+// former utils/LoanStateMachine.js and services/loanService.js tables).
+export const TRANSITIONS: Record<LoanStatus, LoanStatus[]> = {
+  pending: ["approved", "active", "cancelled"],
+  approved: ["active", "cancelled"],
+  active: ["repaid", "liquidated", "at_risk", "defaulted"],
+  at_risk: ["repaid", "liquidated", "active", "defaulted"],
+  defaulted: ["liquidated", "repaid"],
   repaid: [],
   liquidated: [],
+  cancelled: [],
 };
+
+export const LOAN_STATES = Object.freeze({
+  PENDING: "pending",
+  APPROVED: "approved",
+  ACTIVE: "active",
+  REPAID: "repaid",
+  DEFAULTED: "defaulted",
+  LIQUIDATED: "liquidated",
+  CANCELLED: "cancelled",
+  AT_RISK: "at_risk",
+} as const);
+
+export const INVALID_LOAN_TRANSITION_CODE = "INVALID_LOAN_TRANSITION";
+
+export function isKnownState(state: string): state is LoanStatus {
+  return Object.prototype.hasOwnProperty.call(TRANSITIONS, state);
+}
+
+export function canTransition(from: LoanStatus, to: LoanStatus): boolean {
+  if (!isKnownState(from)) return false;
+  return TRANSITIONS[from].includes(to);
+}
+
+export class InvalidLoanTransitionError extends Error {
+  code = INVALID_LOAN_TRANSITION_CODE;
+  statusCode = 422;
+  fromState: string;
+  toState: string;
+  constructor(fromState: string, toState: string) {
+    super(`Invalid loan state transition from "${fromState}" to "${toState}"`);
+    this.name = "InvalidLoanTransitionError";
+    this.fromState = fromState;
+    this.toState = toState;
+  }
+}
+
+export function assertTransition(from: LoanStatus, to: LoanStatus): LoanStatus {
+  if (!canTransition(from, to)) {
+    throw new InvalidLoanTransitionError(from, to);
+  }
+  return to;
+}
 
 /**
  * Validate and apply a loan status transition.
@@ -111,7 +166,7 @@ export async function transition(
   history: TransitionRecord[],
   context: TransitionLogContext = {}
 ): Promise<LoanStatus> {
-  if (!TRANSITIONS[current].includes(next)) {
+  if (!isKnownState(current) || !TRANSITIONS[current].includes(next)) {
     throw new InvalidTransitionError(current, next);
   }
   const timestamp = new Date().toISOString();
@@ -134,5 +189,5 @@ export async function transition(
  * allowedTransitions("active"); // ["repaid", "liquidated"]
  */
 export function allowedTransitions(status: LoanStatus): LoanStatus[] {
-  return TRANSITIONS[status];
+  return isKnownState(status) ? [...TRANSITIONS[status]] : [];
 }

@@ -1,11 +1,11 @@
 import express, { Request, Response, NextFunction } from 'express';
-import cors from 'cors';
 import helmet from 'helmet';
 import compression from 'compression';
 import rateLimit from 'express-rate-limit';
 import { config } from './config';
 import { logger } from './utils/logger';
 import { errorHandler } from './middleware/errorHandler';
+import { corsMiddleware } from './middleware/cors';
 import { requestLogger } from './middleware/requestLogger';
 import authRoutes from './routes/auth';
 import userRoutes from './routes/users';
@@ -47,7 +47,7 @@ app.use((_req, res, next) => {
   res.removeHeader('X-Powered-By');
   next();
 });
-app.use(cors({ origin: config.corsOrigin, credentials: true }));
+app.use(corsMiddleware);
 app.use(compression());
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
