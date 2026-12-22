@@ -3,6 +3,8 @@ import { useState, useEffect } from "react";
 import { getAddress, isAllowed, isConnected, setAllowed } from "@/lib/freighterClient";
 
 const STORAGE_KEY = "stellarkraal_wallet";
+/** Opt-out flag for silent auto-reconnect on load (Issue #1719). */
+export const AUTO_RECONNECT_KEY = "stellarkraal_wallet_auto_reconnect";
 const EXPECTED_NETWORK = "PUBLIC";
 
 export type WalletState = {
@@ -38,6 +40,8 @@ export function useWallet(): WalletState {
 
       const persisted = localStorage.getItem(STORAGE_KEY);
       if (persisted) {
+        // Issue #1719: respect the user's opt-out from silent auto-reconnect.
+        if (localStorage.getItem(AUTO_RECONNECT_KEY) === "false") return;
         // Verify the extension still has permission before restoring
         const allowed = await isAllowed().catch(() => false);
         if (allowed) {

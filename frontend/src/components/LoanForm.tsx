@@ -239,7 +239,7 @@ export default function LoanForm({ walletAddress, initialCollateralId }: Props) 
     setCollateralPendingHash(null);
   }
 
-  useTransactionStatus(collateralPendingHash, {
+  const collateralTxStatus = useTransactionStatus(collateralPendingHash, {
     interval: 3000,
     onTerminal: handleCollateralTxTerminal,
   });
@@ -315,7 +315,7 @@ export default function LoanForm({ walletAddress, initialCollateralId }: Props) 
     setLoanPendingHash(null);
   }
 
-  useTransactionStatus(loanPendingHash, {
+  const loanTxStatus = useTransactionStatus(loanPendingHash, {
     interval: 3000,
     onTerminal: handleLoanTxTerminal,
   });
@@ -594,10 +594,30 @@ export default function LoanForm({ walletAddress, initialCollateralId }: Props) 
               role="status"
               aria-live="polite"
             >
-              <p className="font-medium">Transaction pending confirmation...</p>
+              <p className="font-medium">
+                {collateralPendingHash
+                  ? collateralTxStatus === 'timeout'
+                    ? 'Confirmation timed out — check the explorer for the latest status.'
+                    : 'Transaction pending confirmation...'
+                  : loanTxStatus === 'timeout'
+                    ? 'Confirmation timed out — check the explorer for the latest status.'
+                    : 'Transaction pending confirmation...'}
+              </p>
               <p className="font-mono text-xs mt-1 break-all">
                 {collateralPendingHash || loanPendingHash}
               </p>
+              {(collateralPendingHash || loanPendingHash) && (
+                <a
+                  className="text-xs underline"
+                  href={`https://stellar.expert/explorer/testnet/tx/${encodeURIComponent(
+                    (collateralPendingHash || loanPendingHash) as string
+                  )}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  View on explorer
+                </a>
+              )}
               {pendingError && <p className="text-red-600 mt-1">{pendingError}</p>}
             </div>
           )}

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEv
 import Spinner from '@/components/Spinner';
 import { ErrorSummary, FieldError, Input, Select, toSummaryErrors } from '@/components/ui';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
-import { API, invalidateCollateral } from '@/lib/api';
+import { API, invalidateBorrowerPortfolio, invalidateCollateral } from '@/lib/api';
 import { toast } from '@/lib/toast';
 
 export interface RegisterCollateralFormProps {
@@ -368,6 +368,7 @@ export function RegisterCollateralForm({ walletAddress, onSuccess }: RegisterCol
       localStorage.removeItem(STORAGE_KEY);
       setLastSaved(null);
       void invalidateCollateral();
+      void invalidateBorrowerPortfolio();
       setSuccessId(id);
       toast.success('Collateral registered', {
         description: `${values.animalType.trim()} (${values.breed.trim()}) registered with ID ${id}.`,

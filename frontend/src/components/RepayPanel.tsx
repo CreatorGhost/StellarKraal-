@@ -3,7 +3,12 @@ import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { signTransaction } from "@/lib/freighterClient";
 import { submitSignedXdr } from "@/lib/stellarUtils";
-import { invalidateLoans, throwIfNotOk } from "@/lib/api";
+import {
+  applyOptimisticRepayment,
+  invalidateBorrowerPortfolio,
+  invalidateLoans,
+  throwIfNotOk,
+} from "@/lib/api";
 import { classifyApiError } from "@/lib/apiErrorToast";
 import Tooltip from "@/components/Tooltip";
 import { colors } from "@/lib/design-tokens";
@@ -220,7 +225,11 @@ export default function RepayPanel({ walletAddress, initialLoanId, initialAmount
       });
       const hash = await submitSignedXdr(signedTxXdr);
       setPendingHash(hash);
-      invalidateLoans();
+      // Optimistically shrink the cached outstanding balance so repayment
+      // progress updates immediately, then revalidate every loan-shaped key.
+      void applyOptimisticRepayment(loanId, repayAmount);
+      void invalidateLoans();
+      void invalidateBorrowerPortfolio();
     } catch (e) {
       const { variant, message } = classifyApiError(e);
       toast[variant](message);

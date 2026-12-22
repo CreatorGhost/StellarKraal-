@@ -89,6 +89,12 @@ export interface WalletContextValue extends WalletState {
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const STORAGE_KEY = "freighter_public_key";
+/**
+ * Opt-out flag for silent auto-reconnect on load (Issue #1719).
+ * Set to "false" when the user explicitly disconnects so the next page load
+ * does not silently reconnect the wallet.
+ */
+export const AUTO_RECONNECT_KEY = "stellarkraal_wallet_auto_reconnect";
 const FREIGHTER_URL = "https://www.freighter.app/";
 /** Route the user is sent to after an explicit disconnect. */
 export const CONNECT_ROUTE = "/";
@@ -235,14 +241,34 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   }, [wallet.address]);
 
   // Detect the extension on mount and restore any persisted public key.
+  // Issue #1719: silently reconnect only when the user has not opted out and
+  // Freighter still reports the wallet as authorized.
   useEffect(() => {
     setIsFreighterInstalled(detectFreighter());
 
     if (typeof window === "undefined") return;
     const stored = window.localStorage.getItem(STORAGE_KEY);
-    if (stored && !wallet.address) {
-      wallet.connect(stored);
-    }
+    if (!stored || wallet.address) return;
+
+    const optedOut = window.localStorage.getItem(AUTO_RECONNECT_KEY) === "false";
+    if (optedOut) return;
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const allowed = readFlag(await freighterIsAllowed(), "isAllowed");
+        if (cancelled || allowed === false) return;
+        const result = (await freighterGetAddress()) as { address?: string };
+        if (cancelled || !result?.address) return;
+        wallet.connect(result.address);
+      } catch {
+        // Silent reconnect is best-effort; fall back to manual connect.
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -266,6 +292,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         walletRef.current.disconnect();
         if (typeof window !== "undefined") {
           window.localStorage.removeItem(STORAGE_KEY);
+          window.localStorage.setItem(AUTO_RECONNECT_KEY, "false");
         }
         setNetwork(null);
         return;
@@ -312,6 +339,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       wallet.connect(publicKey);
       if (typeof window !== "undefined") {
         window.localStorage.setItem(STORAGE_KEY, publicKey);
+        window.localStorage.removeItem(AUTO_RECONNECT_KEY);
       }
     } catch (err) {
       setConnectError(
@@ -333,6 +361,8 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     wallet.disconnect();
     if (typeof window !== "undefined") {
       window.localStorage.removeItem(STORAGE_KEY);
+      // Issue #1719: opt out of silent auto-reconnect until the user connects again.
+      window.localStorage.setItem(AUTO_RECONNECT_KEY, "false");
     }
     setNetwork(null);
     clearSessionCookie();
@@ -361,6 +391,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       }
       if (typeof window !== "undefined") {
         window.localStorage.setItem(STORAGE_KEY, addr);
+        window.localStorage.removeItem(AUTO_RECONNECT_KEY);
       }
       if (sessionExpired) {
         const ok = await refreshSession();

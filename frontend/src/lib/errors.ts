@@ -168,8 +168,27 @@ export function toFriendlyError(error: unknown): FriendlyError {
   };
 }
 
+/** Resolve the Stellar Expert network segment from the app's configured network. */
+export function explorerNetwork(): "public" | "testnet" {
+  const configured = (process.env.NEXT_PUBLIC_NETWORK ?? "testnet").toLowerCase();
+  return configured === "mainnet" || configured === "public" ? "public" : "testnet";
+}
+
+function explorerBase(network: "public" | "testnet"): string {
+  return network === "public"
+    ? "https://stellar.expert/explorer/public"
+    : "https://stellar.expert/explorer/testnet";
+}
+
 /** Build a Stellar explorer link for a confirmed transaction hash. */
-export function explorerTxUrl(hash: string, network: "public" | "testnet" = "testnet"): string {
-  const base = network === "public" ? "https://stellar.expert/explorer/public" : "https://stellar.expert/explorer/testnet";
-  return `${base}/tx/${hash}`;
+export function explorerTxUrl(hash: string, network: "public" | "testnet" = explorerNetwork()): string {
+  return `${explorerBase(network)}/tx/${encodeURIComponent(hash)}`;
+}
+
+/** Build a Stellar explorer link for a contract ID. */
+export function explorerContractUrl(
+  contractId: string,
+  network: "public" | "testnet" = explorerNetwork()
+): string {
+  return `${explorerBase(network)}/contract/${encodeURIComponent(contractId)}`;
 }
