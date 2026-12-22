@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { WebhookRetryService } from '../../src/services/webhookRetryService';
+import { WebhookRetryService } from '../../backend/src/services/webhookRetryService';
 
 describe('WebhookRetryService', () => {
   let service: WebhookRetryService;
