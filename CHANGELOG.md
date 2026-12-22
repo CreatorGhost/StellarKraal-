@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Documented the contract storage layout (instance, persistent, temporary keys) and TTL strategy in `docs/contracts/storage.md` ([#1764](https://github.com/Mystery-CLI/StellarKraal-/issues/1764)).
 - Nightly Terraform drift detection workflow that opens an issue when infrastructure drift is detected ([#1757](https://github.com/Mystery-CLI/StellarKraal-/issues/1757)).
 - Swahili (`sw`) and Zulu (`zu`) language options in the language switcher ([#1732](https://github.com/Mystery-CLI/StellarKraal-/issues/1732)).
+- Frontend CI now enforces a gzipped client JS bundle size budget and fails the build when it is exceeded ([#1725](https://github.com/teslims2/StellarKraal-/issues/1725)).
 - A responsive dashboard metrics strip for active loans, total collateral value, and at-risk loans, with links to the corresponding detail views ([#1433](https://github.com/Mystery-CLI/StellarKraal-/issues/1433)).
 - A `repay_sequence` fuzz target covering loan repayment and extension sequencing, with a seed corpus and CI matrix entry ([#1648](https://github.com/teslims2/StellarKraal-/issues/1648)).
 
