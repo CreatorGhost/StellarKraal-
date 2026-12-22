@@ -103,12 +103,11 @@ export async function pgQuery<T = unknown>(sql: string, params: unknown[]): Prom
   if (!pgPool) {
     throw new Error("pgQuery called but driver is not 'pg'");
   }
-  const pool = pgPool;
   return withSpan(
     'db.query',
     { 'db.system': 'postgresql', 'db.operation': sqlOperation(sql) },
     async () => {
-      const result = await timedQuery(sql, () => pool.query(sql, params));
+      const result = await timedQuery(sql, () => pgPool!.query(sql, params));
       return result.rows as T[];
     }
   );
