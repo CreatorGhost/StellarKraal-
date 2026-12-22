@@ -208,3 +208,12 @@ export const RadioGroupWithError: SO<typeof RadioGroup> = {
   ),
 };
 RadioGroupWithError.storyName = 'RadioGroup — Error';
+
+export const DarkMode: SO<typeof Input> = {
+  render: () => (
+    <div className="dark space-y-4 rounded-2xl bg-brown-900 p-6">
+      <Input label="Loan Amount (XLM)" placeholder="0.00" />
+      <Input label="Wallet Address" value="GTEST…" error="Enter a valid Stellar address." />
+    </div>
+  ),
+};

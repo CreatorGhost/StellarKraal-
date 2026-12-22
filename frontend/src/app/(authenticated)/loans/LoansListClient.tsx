@@ -53,6 +53,14 @@ type SortDir = 'asc' | 'desc';
 const STATUS_OPTIONS = ['active', 'at_risk', 'paused', 'repaid', 'liquidated', 'pending'];
 const TYPE_OPTIONS: string[] = [];
 
+/** Human-readable labels for sortable columns, used in live-region announcements. */
+const SORTABLE_COLUMNS: { key: SortKey; label: string }[] = [
+  { key: 'status', label: 'Status' },
+  { key: 'amount', label: 'Amount' },
+  { key: 'createdAt', label: 'Created At' },
+  { key: 'health_factor', label: 'Health Factor' },
+];
+
 /** CSV column definitions for loan export */
 const LOAN_CSV_COLUMNS: CsvColumn<Loan>[] = [
   { header: 'Loan ID', value: (loan) => loan.id },
@@ -343,8 +351,7 @@ function LoanListContent() {
       isMounted.current = true;
       return;
     }
-    const colLabel =
-      SORTABLE_COLUMNS.find((c) => c.key === sortBy)?.label ?? sortBy;
+    const colLabel = SORTABLE_COLUMNS.find((c) => c.key === sortBy)?.label ?? sortBy;
     const dirLabel = sortDir === 'asc' ? 'ascending' : 'descending';
     setAnnouncement(`Sorted by ${colLabel}, ${dirLabel}`);
   }, [sortBy, sortDir]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -364,45 +371,7 @@ function LoanListContent() {
     const parts: string[] = [];
     if (debouncedQuery) parts.push(`search "${debouncedQuery}"`);
     if (filters.statuses.length) parts.push(`status: ${filters.statuses.join(', ')}`);
-    setAnnouncement(
-      parts.length ? `Filters applied: ${parts.join('; ')}` : 'Filters cleared'
-    );
-  }, [debouncedQuery, filters.statuses]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // ── ARIA live region: announce sort and filter changes (#1430) ─────────
-  const [announcement, setAnnouncement] = useState('');
-  // Track whether this is the initial render so we don't announce on mount.
-  const isMounted = useRef(false);
-
-  useEffect(() => {
-    if (!isMounted.current) {
-      isMounted.current = true;
-      return;
-    }
-    const colLabel =
-      SORTABLE_COLUMNS.find((c) => c.key === sortBy)?.label ?? sortBy;
-    const dirLabel = sortDir === 'asc' ? 'ascending' : 'descending';
-    setAnnouncement(`Sorted by ${colLabel}, ${dirLabel}`);
-  }, [sortBy, sortDir]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Announce filter / search changes after debounce settles.
-  const prevQuery = useRef(debouncedQuery);
-  const prevStatuses = useRef(filters.statuses.join(','));
-  useEffect(() => {
-    const queryChanged = prevQuery.current !== debouncedQuery;
-    const statusesChanged = prevStatuses.current !== filters.statuses.join(',');
-    prevQuery.current = debouncedQuery;
-    prevStatuses.current = filters.statuses.join(',');
-    if (!isMounted.current) return;
-    if (!queryChanged && !statusesChanged) return;
-    // The result count is not yet calculated here, so just confirm the filter
-    // was applied; the result count announcement happens after sort below.
-    const parts: string[] = [];
-    if (debouncedQuery) parts.push(`search "${debouncedQuery}"`);
-    if (filters.statuses.length) parts.push(`status: ${filters.statuses.join(', ')}`);
-    setAnnouncement(
-      parts.length ? `Filters applied: ${parts.join('; ')}` : 'Filters cleared'
-    );
+    setAnnouncement(parts.length ? `Filters applied: ${parts.join('; ')}` : 'Filters cleared');
   }, [debouncedQuery, filters.statuses]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -496,7 +465,7 @@ function LoanListContent() {
         <p className="text-brown/60 text-sm" role="status" aria-live="polite">
           {t('loans.loading', 'Loading…')}
         </p>
-      ) : sorted.length === 0 ? (
+      ) : visibleLoans.length === 0 ? (
         hasActiveFilters ? (
           <EmptyState
             illustration="loans"

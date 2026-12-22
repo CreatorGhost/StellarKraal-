@@ -17,6 +17,7 @@ Step-by-step guides for borrowers using the StellarKraal protocol.
 | [Environment Variables](environment-variables.md) | All environment variables required to run the backend, frontend, and contracts. |
 | [Docker Setup](docker.md) | Running StellarKraal with Docker and Docker Compose. |
 | [API Integration Tutorial](api-integration-tutorial.md) | How an external app registers collateral, requests a loan, and monitors loan status via webhooks. |
+| [API v1 Reference](../API_V1_REFERENCE.md) | Generated reference for every v1 operation: parameters, schemas, examples, statuses, and JWT requirements. |
 | [Freighter Wallet Integration](freighter-integration.md) | How `freighterClient.ts` works, connect/sign/disconnect flow, mock API for testing, and network mismatch detection. |
 | [Register Collateral (English)](en/register-collateral.md) | English-language collateral registration walkthrough. |
 | [Register Collateral (Swahili)](sw/register-collateral.md) | Swahili-language collateral registration walkthrough. |

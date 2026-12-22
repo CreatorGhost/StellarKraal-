@@ -19,6 +19,10 @@ export type {
 } from './FormField';
 export { default as Modal } from './Modal';
 export type { ModalSize } from './Modal';
+export { default as Card } from './Card';
+export type { CardProps, CardVariant } from './Card';
+export { Badge } from './Badge';
+export type { BadgeProps, BadgeVariant, BadgeSize } from './Badge';
 export { Button } from './Button';
 export type { ButtonProps, ButtonVariant, ButtonSize } from './Button';
 export { default as ErrorSummary, toSummaryErrors } from './ErrorSummary';

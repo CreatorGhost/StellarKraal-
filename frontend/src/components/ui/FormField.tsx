@@ -5,11 +5,14 @@ import { forwardRef, useId } from 'react';
 export const inputBase =
   'w-full rounded-xl border px-4 py-3 text-brown-700 placeholder-brown-500 bg-white ' +
   'transition focus:outline-none focus:ring-2 focus:ring-gold/40 focus:border-gold ' +
-  'disabled:bg-brown-50 disabled:text-brown-400 disabled:cursor-not-allowed';
+  'dark:bg-brown-800 dark:text-cream-100 dark:placeholder-brown-300 ' +
+  'disabled:bg-brown-50 disabled:text-brown-400 disabled:cursor-not-allowed ' +
+  'dark:disabled:bg-brown-900 dark:disabled:text-brown-400';
 
-export const inputIdle = 'border-brown-300';
-export const inputError = 'border-error focus:ring-error/30 focus:border-error';
-export const inputSuccess = 'border-success focus:ring-success/30 focus:border-success';
+export const inputIdle = 'border-brown-300 dark:border-brown-600';
+export const inputError = 'border-error focus:ring-error/30 focus:border-error dark:border-error';
+export const inputSuccess =
+  'border-success focus:ring-success/30 focus:border-success dark:border-success';
 
 /** Picks the border style for the current validation state. */
 function stateClass(error?: string, success?: boolean) {
@@ -124,7 +127,10 @@ interface LabelProps extends React.LabelHTMLAttributes<HTMLLabelElement> {
 
 export function Label({ children, required, className = '', ...props }: LabelProps) {
   return (
-    <label className={`block text-sm font-medium text-brown-700 mb-1 ${className}`} {...props}>
+    <label
+      className={`block text-sm font-medium text-brown-700 dark:text-cream-100 mb-1 ${className}`}
+      {...props}
+    >
       {children}
       {required && (
         <span className="text-error ml-0.5" aria-hidden="true">
@@ -140,7 +146,11 @@ export function Label({ children, required, className = '', ...props }: LabelPro
 export function FieldError({ id, message }: { id?: string; message?: string }) {
   if (!message) return null;
   return (
-    <p id={id} role="alert" className="mt-1 text-xs text-error-dark flex items-center gap-1">
+    <p
+      id={id}
+      role="alert"
+      className="mt-1 text-xs text-error-dark dark:text-red-200 flex items-center gap-1"
+    >
       {/* Error icon — purely decorative, aria-hidden so screen readers read the text only */}
       <svg
         aria-hidden="true"
@@ -418,7 +428,7 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(function Che
           className={`h-4 w-4 rounded border-brown-300 text-gold-600 accent-gold-600 focus:ring-2 focus:ring-gold/40 disabled:cursor-not-allowed ${error ? 'border-error' : ''} ${className}`}
           {...props}
         />
-        <label htmlFor={id} className="text-sm text-brown-700 select-none">
+        <label htmlFor={id} className="text-sm text-brown-700 dark:text-cream-100 select-none">
           {label}
         </label>
       </div>
@@ -474,7 +484,10 @@ export function RadioGroup({
                 disabled={disabled}
                 className={`h-4 w-4 border-brown-300 text-gold-600 accent-gold-600 focus:ring-2 focus:ring-gold/40 disabled:cursor-not-allowed ${error ? 'border-error' : ''}`}
               />
-              <label htmlFor={id} className="text-sm text-brown-700 select-none">
+              <label
+                htmlFor={id}
+                className="text-sm text-brown-700 dark:text-cream-100 select-none"
+              >
                 {opt.label}
               </label>
             </div>

@@ -28,7 +28,7 @@ const meta: Meta<typeof ProgressBar> = {
     label: {
       control: "text",
       description:
-        "Accessible label announced by screen readers, e.g. "Uploading document.pdf".",
+        'Accessible label announced by screen readers, e.g. "Uploading document.pdf".',
     },
     className: {
       control: "text",

@@ -2,7 +2,7 @@ import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe, toHaveNoViolations } from 'jest-axe';
-import LoanDetailPage, { StickyLoanAction } from '@/app/loans/[id]/page';
+import LoanDetailPage, { StickyLoanAction } from '@/app/(authenticated)/loans/[id]/page';
 
 expect.extend(toHaveNoViolations);
 

@@ -9,7 +9,6 @@ import SkeletonHealthDashboard from "@/components/SkeletonHealthDashboard";
 import SkeletonLoanCard from "@/components/SkeletonLoanCard";
 import HelpMenu from "@/components/HelpMenu";
 import OnboardingChecklist from "@/components/OnboardingChecklist";
-import ErrorBoundary from "@/components/ErrorBoundary";
 import { useHealthFactor } from "@/hooks/useHealthFactor";
 import { useOnboarding } from "@/hooks/useOnboarding";
 import { Hero } from "@/components/Hero";
@@ -18,6 +17,7 @@ import { useBorrowerPortfolio } from "@/hooks/useBorrowerPortfolio";
 import LoanPortfolioSummary from "@/components/LoanPortfolioSummary";
 import DashboardMetricStrip from "@/components/DashboardMetricStrip";
 import WalletConnect from "@/components/WalletConnect";
+import TransactionHistory from "@/components/TransactionHistory";
 
 // ── Lazy-loaded heavy components ─────────────────────────────────────────────
 // Using next/dynamic with ssr:false prevents hydration mismatches for
@@ -65,7 +65,7 @@ export default function DashboardClient() {
   const [activeTab, setActiveTab] = useState<TabName>("overview");
   const [helpOpen, setHelpOpen] = useState(false);
   const { loans, collaterals, isLoading: isPortfolioLoading } = useBorrowerPortfolio(wallet);
-  const { showOnboarding, openOnboarding, closeOnboarding } = useOnboarding();
+  const { showOnboarding, openOnboarding, closeOnboarding } = useOnboarding(wallet);
   const { healthFactor, loading: isHealthLoading, refresh: refreshHealth } = useHealthFactor(loanId);
 
   // Read hash from URL on mount and when it changes
@@ -110,14 +110,23 @@ export default function DashboardClient() {
   return (
     <main className="mx-auto max-w-6xl">
       <Hero className="py-10 mb-6">
-        <div className="flex items-center justify-between px-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4">
           <h1 className="text-3xl font-bold text-brown">Dashboard</h1>
-          <HelpMenu
-            onShowOnboarding={openOnboarding}
-            isOpen={helpOpen}
-            onClose={() => setHelpOpen(false)}
-          />
+          <button
+            type="button"
+            onClick={() => setHelpOpen(true)}
+            className="min-h-[44px] rounded-xl border border-brown-300 px-4 py-2 text-sm font-semibold text-brown-700 transition hover:bg-brown-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold dark:border-brown-600 dark:text-cream-100 dark:hover:bg-brown-700"
+            aria-expanded={helpOpen}
+            aria-controls="stellar-kraal-help-panel"
+          >
+            Help &amp; onboarding
+          </button>
         </div>
+        <HelpMenu
+          onShowOnboarding={openOnboarding}
+          isOpen={helpOpen}
+          onClose={() => setHelpOpen(false)}
+        />
       </Hero>
       <div className="px-4">
         <OnboardingModal isOpen={showOnboarding} onClose={closeOnboarding} />
@@ -137,23 +146,8 @@ export default function DashboardClient() {
             hasCollateral={collaterals.length > 0}
             hasLoan={loans.length > 0}
           />
-          <div className="grid gap-4 lg:grid-cols-2">
-            <CollateralCard walletAddress={wallet} />
-            <LoanRepaymentCalculator
-              onProceed={handleProceedToRepay}
-              onApplyForLoan={() => router.push("/borrow")}
-            />
-          </div>
-          <div className="mt-4">
-            <ErrorBoundary section="Repay Loan" onRetry={() => {}}>
-              <RepayPanel walletAddress={wallet} />
-            </ErrorBoundary>
-          </div>
-          <div className="mt-4">
-            <TransactionHistory walletAddress={wallet} />
-          </div>
           <div className="border-b border-brown/20 mb-6">
-            <div className="flex gap-4" role="tablist" aria-label="Dashboard views">
+            <div className="flex gap-4" role="tablist" aria-label="Dashboard sections">
               {TABS.map((tab, index) => (
                 <button
                   key={tab.id}

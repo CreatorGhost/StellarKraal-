@@ -81,7 +81,6 @@ export default function RepayPanel({ walletAddress, initialLoanId, initialAmount
     healthFactor: number | null;
   }>({ outstanding: null, minimumRepayment: null, healthFactor: null });
   const [loadingDetails, setLoadingDetails] = useState(false);
-=======
   /**
    * `submitting` tracks whether a repayment request is in-flight.
    *
