@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import Spinner from '@/components/Spinner';
@@ -20,6 +20,7 @@ import {
   toSummaryErrors,
 } from '@/components/ui';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
+import { useFormAutoSave } from '@/hooks/useFormAutoSave';
 import { useNetworkMismatch } from '@/hooks/useNetworkMismatch';
 import { useTransactionStatus, type TransactionStatus } from '@/hooks/useTransactionStatus';
 import TransactionProgress from '@/components/TransactionProgress';
@@ -27,6 +28,19 @@ import TransactionProgress from '@/components/TransactionProgress';
 interface Props {
   walletAddress: string;
   onSuccess?: (collateralId: string) => void;
+}
+
+/** Shape of the auto-saved draft. Never includes the wallet address or image. */
+interface CollateralDraft {
+  step: Step;
+  animalType: string;
+  quantity: string;
+  appraisedValue: string;
+}
+
+/** Only save once the user has typed something; animalType always has a default. */
+function hasUserInput(draft: CollateralDraft): boolean {
+  return draft.quantity.trim().length > 0 || draft.appraisedValue.trim().length > 0;
 }
 
 interface FormData {
@@ -43,6 +57,8 @@ const ANIMAL_TYPES = ['cattle', 'goat', 'sheep'];
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
 const AUTO_SAVE_INTERVAL = 5000;
 const STORAGE_KEY = 'stellarkraal_collateral_form';
+/** Drafts older than this are discarded and never offered for restore (#493). */
+const DRAFT_TTL_MS = 3_600_000;
 const STEP_HEADING_ID = 'collateral-step-heading';
 const STEP_LABELS = ['Basic Info', 'Valuation & Photo'] as const;
 const INITIAL_FORM_DATA: FormData = {
@@ -78,8 +94,6 @@ export default function CollateralRegistrationForm({ walletAddress, onSuccess }:
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const [submitCount, setSubmitCount] = useState(0);
   const [loading, setLoading] = useState(false);
-  const [showRestorePrompt, setShowRestorePrompt] = useState(false);
-  const [lastSaved, setLastSaved] = useState<Date | null>(null);
   const [showConfirm, setShowConfirm] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [, setSuccessId] = useState<string | null>(null);
@@ -94,46 +108,32 @@ export default function CollateralRegistrationForm({ walletAddress, onSuccess }:
   const previousStepRef = useRef(currentStep);
   const imageInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    const saved = sessionStorage.getItem(STORAGE_KEY);
-    if (!saved) return;
-
-    try {
-      const parsed = JSON.parse(saved);
-      // Discard draft if expired (expiresAt is a Unix-ms timestamp)
-      if (parsed.expiresAt !== undefined && Date.now() > parsed.expiresAt) {
-        sessionStorage.removeItem(STORAGE_KEY);
-        return;
-      }
-      if (parsed.data) {
-        setShowRestorePrompt(true);
-      }
-    } catch {
-      sessionStorage.removeItem(STORAGE_KEY);
-    }
-  }, []);
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      if (!formData.quantity && !formData.appraisedValue) return;
-
-      sessionStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({
-          step: currentStep,
-          data: {
-            animalType: formData.animalType,
-            quantity: formData.quantity,
-            appraisedValue: formData.appraisedValue,
-          },
-          expiresAt: Date.now() + 3_600_000,
-        })
-      );
-      setLastSaved(new Date());
-    }, AUTO_SAVE_INTERVAL);
-
-    return () => clearInterval(interval);
-  }, [currentStep, formData]);
+  // Draft auto-save (#493): kept in sessionStorage so it ends with the browser
+  // session, stamped with an expiry so it's only offered for an hour, and
+  // limited to the text fields — the wallet address is a prop, not form input,
+  // and is never written to storage.
+  const draft = useMemo<CollateralDraft>(
+    () => ({
+      step: currentStep,
+      animalType: formData.animalType,
+      quantity: formData.quantity,
+      appraisedValue: formData.appraisedValue,
+    }),
+    [currentStep, formData.animalType, formData.quantity, formData.appraisedValue]
+  );
+  const {
+    lastSaved,
+    hasSavedData: showRestorePrompt,
+    restoreSavedData: readSavedDraft,
+    dismissSavedData,
+    clearSavedData,
+  } = useFormAutoSave<CollateralDraft>({
+    storageKey: STORAGE_KEY,
+    data: draft,
+    interval: AUTO_SAVE_INTERVAL,
+    expiryMs: DRAFT_TTL_MS,
+    shouldSave: hasUserInput,
+  });
 
   useEffect(() => {
     if (previousStepRef.current !== currentStep) {
@@ -149,38 +149,22 @@ export default function CollateralRegistrationForm({ walletAddress, onSuccess }:
   }, [imagePreview]);
 
   const restoreSavedData = () => {
-    const saved = sessionStorage.getItem(STORAGE_KEY);
+    // readSavedDraft re-checks the expiry, so a draft that expired while the
+    // prompt was open is discarded instead of restored.
+    const saved = readSavedDraft();
     if (!saved) return;
-
-    try {
-      const parsed = JSON.parse(saved);
-      // Re-check expiry at the moment the user clicks "Restore" — the same
-      // guard the mount useEffect runs, so an expired draft can't slip through.
-      if (!parsed.expiresAt || Date.now() > parsed.expiresAt) {
-        sessionStorage.removeItem(STORAGE_KEY);
-        setShowRestorePrompt(false);
-        return;
-      }
-      const data = parsed.data ?? {};
-      setFormData({
-        animalType: ANIMAL_TYPES.includes(data.animalType)
-          ? data.animalType
-          : INITIAL_FORM_DATA.animalType,
-        quantity: typeof data.quantity === 'string' ? data.quantity : '',
-        appraisedValue: typeof data.appraisedValue === 'string' ? data.appraisedValue : '',
-        image: null,
-      });
-      setCurrentStep(parsed.step === 2 ? 2 : 1);
-      setShowRestorePrompt(false);
-    } catch {
-      sessionStorage.removeItem(STORAGE_KEY);
-    }
+    setFormData({
+      animalType: ANIMAL_TYPES.includes(saved.animalType)
+        ? saved.animalType
+        : INITIAL_FORM_DATA.animalType,
+      quantity: typeof saved.quantity === 'string' ? saved.quantity : '',
+      appraisedValue: typeof saved.appraisedValue === 'string' ? saved.appraisedValue : '',
+      image: null,
+    });
+    setCurrentStep(saved.step === 2 ? 2 : 1);
   };
 
-  const dismissRestore = () => {
-    setShowRestorePrompt(false);
-    sessionStorage.removeItem(STORAGE_KEY);
-  };
+  const dismissRestore = dismissSavedData;
 
   const validateField = useCallback(
     (name: keyof FormData, value: string | File | null): string | undefined => {
@@ -367,8 +351,7 @@ export default function CollateralRegistrationForm({ walletAddress, onSuccess }:
       });
       const hash = await submitSignedXdr(signedTxXdr);
       setPendingHash(hash);
-      sessionStorage.removeItem(STORAGE_KEY);
-      setLastSaved(null);
+      clearSavedData();
       setErrors({});
       setTouched({});
       setSubmitAttempted(false);

@@ -83,6 +83,7 @@ describe('CollateralRegistrationForm', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     localStorage.clear();
+    sessionStorage.clear();
     URL.createObjectURL = jest.fn(() => 'blob:collateral-preview');
     URL.revokeObjectURL = jest.fn();
     fetchMock.mockResolvedValue({
@@ -397,22 +398,62 @@ describe('CollateralRegistrationForm', () => {
       fireEvent.change(screen.getByLabelText(/Animal Type/), { target: { value: 'goat' } });
       act(() => jest.advanceTimersByTime(5000));
 
-      const saved = JSON.parse(localStorage.getItem('stellarkraal_collateral_form') ?? '{}');
+      const raw = sessionStorage.getItem('stellarkraal_collateral_form');
+      const saved = JSON.parse(raw ?? '{}');
       expect(saved.data).toEqual({
+        step: 1,
         animalType: 'goat',
         quantity: '5',
         appraisedValue: '',
       });
+      expect(typeof saved.expiresAt).toBe('number');
+      // Drafts never go to localStorage and never contain the wallet address.
+      expect(localStorage.getItem('stellarkraal_collateral_form')).toBeNull();
+      expect(raw).not.toContain(walletAddress);
     });
 
-    it('restores saved data for the same wallet', () => {
+    it('does not auto-save an untouched form', () => {
+      renderWithToast(<CollateralRegistrationForm walletAddress={walletAddress} />);
+      act(() => jest.advanceTimersByTime(10_000));
+      expect(sessionStorage.getItem('stellarkraal_collateral_form')).toBeNull();
+    });
+
+    it('removes a legacy unencrypted draft left in localStorage', () => {
       localStorage.setItem(
         'stellarkraal_collateral_form',
         JSON.stringify({
           walletAddress,
-          step: 1,
           data: { animalType: 'goat', quantity: '10', appraisedValue: '500000' },
-          timestamp: new Date().toISOString(),
+        })
+      );
+
+      renderWithToast(<CollateralRegistrationForm walletAddress={walletAddress} />);
+
+      expect(localStorage.getItem('stellarkraal_collateral_form')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull();
+    });
+
+    it('does not offer a draft whose expiry is more than an hour away', () => {
+      sessionStorage.setItem(
+        'stellarkraal_collateral_form',
+        JSON.stringify({
+          data: { step: 1, animalType: 'goat', quantity: '10', appraisedValue: '500000' },
+          expiresAt: Date.now() + 30 * 24 * 3_600_000,
+        })
+      );
+
+      renderWithToast(<CollateralRegistrationForm walletAddress={walletAddress} />);
+
+      expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull();
+      expect(sessionStorage.getItem('stellarkraal_collateral_form')).toBeNull();
+    });
+
+    it('restores a saved draft that is less than an hour old', () => {
+      sessionStorage.setItem(
+        'stellarkraal_collateral_form',
+        JSON.stringify({
+          data: { step: 1, animalType: 'goat', quantity: '10', appraisedValue: '500000' },
+          expiresAt: Date.now() + 3_600_000,
         })
       );
 
@@ -425,12 +466,11 @@ describe('CollateralRegistrationForm', () => {
 
     it('clears saved data after successful registration', async () => {
       jest.useRealTimers();
-      localStorage.setItem(
+      sessionStorage.setItem(
         'stellarkraal_collateral_form',
         JSON.stringify({
-          walletAddress,
-          step: 1,
-          data: { animalType: 'goat', quantity: '5', appraisedValue: '500000' },
+          data: { step: 1, animalType: 'goat', quantity: '5', appraisedValue: '500000' },
+          expiresAt: Date.now() + 3_600_000,
         })
       );
       renderWithToast(<CollateralRegistrationForm walletAddress={walletAddress} />);
@@ -442,8 +482,7 @@ describe('CollateralRegistrationForm', () => {
     it('does NOT restore form state when saved draft is expired', () => {
       // Place an expired draft in sessionStorage
       const expiredDraft = JSON.stringify({
-        step: 1,
-        data: { animalType: 'goat', quantity: '10', appraisedValue: '500000' },
+        data: { step: 1, animalType: 'goat', quantity: '10', appraisedValue: '500000' },
         expiresAt: Date.now() - 1000, // 1 second in the past → already expired
       });
       sessionStorage.setItem('stellarkraal_collateral_form', expiredDraft);

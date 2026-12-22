@@ -4,7 +4,7 @@ This runbook documents the full procedure for restoring a PostgreSQL database fr
 
 - **Automation:** `scripts/restore-db.sh`
 - **Backup infrastructure:** `terraform/backup.tf` (backup vault and backup plan)
-- **Monthly restore test:** `.github/workflows/restore-test.yml` (scheduled GitHub Actions workflow)
+- **Monthly restore test:** `.github/workflows/db-restore-test.yml` (scheduled GitHub Actions workflow)
 
 ---
 
@@ -184,8 +184,20 @@ If the restore is incorrect or causes problems:
 
 The restore procedure is validated automatically:
 
-- **On every backup workflow run:** the backup workflow runs `scripts/restore-db.sh` against a throwaway test database in CI to confirm the dump is restorable.
-- **Monthly scheduled test:** `.github/workflows/restore-test.yml` runs on a monthly schedule, performs a full restore into a test database, runs the verification queries in Section 5, and **alerts on failure** (via the configured notification channel).
+- **After a backup workflow run:** `db-restore-test.yml` is also triggered via `workflow_run` when a workflow named "Database Backup" completes, and restores the latest dump into a throwaway test database.
+- **Monthly scheduled test:** `.github/workflows/db-restore-test.yml` runs on a monthly schedule, performs a full restore into a test database, runs the verification queries in Section 5, and **alerts on failure** (via the configured notification channel).
+
+The workflow calls the script with `--s3-bucket "$S3_BACKUP_BUCKET" --s3-key "$S3_BACKUP_KEY" --target-db restore_test`. It requires these repository secrets: `S3_BACKUP_BUCKET`, `S3_BACKUP_KEY`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` (optionally `SLACK_WEBHOOK_URL`). A "Check backup configuration" step fails fast, naming any secret that is missing. On failure the workflow opens one `restore-test` incident issue and adds a comment to it on later failures, rather than opening a new issue each time.
+
+### Troubleshooting failed restore tests
+
+| Symptom in the logs | Cause | Fix |
+|---|---|---|
+| `Usage: restore-db.sh ...` followed by exit code 1 | The script was called with arguments it does not accept (this was the cause of the 2026-12-02 failure, #1609: the script accepted only positional arguments). | The script now accepts both positional and `--s3-*` / `--target-*` options. Check the call in the workflow. |
+| `Missing repository secrets required for the restore test` | One or more backup secrets are unset. | Add the named secrets in the repository settings. |
+| Exit code 3 (`failed to download dump`) | Wrong bucket/key, expired credentials or missing IAM permission. | Check `S3_BACKUP_KEY` points at an existing object and the IAM user can `s3:GetObject`. |
+| Exit code 5 (`pg_restore failed`) | The dump is corrupt or incompatible with the test server's PostgreSQL version. | Check the backup job's logs; make sure the service image version is at least the production version. |
+| `Validation failed: ... table is empty after restore` | The dump restored but holds no data. | Investigate the backup job: it may be dumping the wrong database. |
 
 If the monthly test fails, treat it as a production-readiness defect: investigate immediately, since it indicates the documented recovery procedure may not work during a real incident.
 
