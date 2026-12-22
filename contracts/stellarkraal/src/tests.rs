@@ -3820,3 +3820,44 @@ fn test_twap_enforcement_prevents_single_block_borrow_inflation() {
     let safe_borrow = client.request_loan(&borrower, &vec![&env, col_id], &5_000_000i128, &None);
     assert!(safe_borrow > 0);
 }
+
+
+// ── Owner collateral pagination (#1633) ──────────────────────────────────
+#[test]
+fn test_collateral_by_owner_pagination() {
+    let (env, cid, admin, oracle, token, treasury) = setup();
+    init(&env, &cid, &admin, &oracle, &token, &treasury);
+    let client = StellarKraalClient::new(&env, &cid);
+    let owner = Address::generate(&env);
+    let other = Address::generate(&env);
+    let animal = symbol_short!("cattle");
+    let empty = client.get_collateral_by_owner(&owner, &0, &10);
+    assert_eq!(empty.len(), 0);
+    let first = client.register_livestock(&owner, &animal, &1, &10000);
+    let second = client.register_livestock(&owner, &animal, &1, &10000);
+    client.register_livestock(&other, &animal, &1, &10000);
+    let page = client.get_collateral_by_owner(&owner, &0, &1);
+    assert_eq!(page.len(), 1);
+    assert_eq!(page.get(0), Some(first));
+    let page = client.get_collateral_by_owner(&owner, &1, &1000);
+    assert_eq!(page.len(), 1);
+    assert_eq!(page.get(0), Some(second));
+    assert_eq!(client.get_collateral_by_owner(&owner, &2, &10).len(), 0);
+    assert_eq!(client.get_collateral_by_owner(&owner, &0, &0).len(), 0);
+    assert_eq!(client.get_collateral_by_owner(&owner, &u32::MAX, &10).len(), 0);
+    assert_eq!(client.get_collateral_by_owner(&other, &0, &10).len(), 1);
+}
+
+#[test]
+fn test_collateral_by_owner_limit_cap() {
+    let (env, cid, admin, oracle, token, treasury) = setup();
+    init(&env, &cid, &admin, &oracle, &token, &treasury);
+    let client = StellarKraalClient::new(&env, &cid);
+    let owner = Address::generate(&env);
+    let animal = symbol_short!("cattle");
+    for _ in 0..101 {
+        client.register_livestock(&owner, &animal, &1, &10000);
+    }
+    assert_eq!(client.get_collateral_by_owner(&owner, &0, &u32::MAX).len(), 100);
+    assert_eq!(client.get_collateral_by_owner(&owner, &100, &10).len(), 1);
+}

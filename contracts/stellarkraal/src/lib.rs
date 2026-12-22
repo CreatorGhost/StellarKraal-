@@ -384,6 +384,8 @@ pub enum DataKey {
     LoanCounter,
     /// Monotonically increasing counter used to assign unique collateral IDs.
     CollateralCounter,
+    /// Collateral IDs registered by an owner.
+    OwnerCollateralIds(Address),
     /// Reentrancy guard flag stored in *temporary* storage.
     Guard,
     /// Liquidator whitelist entry keyed by address.
@@ -853,6 +855,11 @@ impl StellarKraal {
             appraisal_history: history,
         };
         env.storage().persistent().set(&DataKey::Collateral(id), &record);
+        let owner_key = DataKey::OwnerCollateralIds(owner.clone());
+        let mut ids: Vec<u64> = env.storage().persistent().get(&owner_key).unwrap_or(Vec::new(&env));
+        ids.push_back(id);
+        env.storage().persistent().set(&owner_key, &ids);
+        env.storage().persistent().extend_ttl(&owner_key, PERSISTENT_TTL_THRESHOLD, PERSISTENT_TTL_LEDGERS);
         env.storage().persistent().extend_ttl(&DataKey::Collateral(id), PERSISTENT_TTL_THRESHOLD, PERSISTENT_TTL_LEDGERS);
 
         env.events().publish(
@@ -1629,6 +1636,25 @@ impl StellarKraal {
             records.push_back(col);
         }
         Ok(records)
+    }
+
+    /// Return a page of collateral IDs registered by an owner.
+    ///
+    /// `offset` is a zero-based index. The requested limit is capped at 100.
+    /// This index contains registrations made after this feature is deployed;
+    /// existing deployments require an index backfill for older records.
+    pub fn get_collateral_by_owner(env: Env, owner: Address, offset: u32, limit: u32) -> Vec<u64> {
+        let ids: Vec<u64> = env.storage().persistent()
+            .get(&DataKey::OwnerCollateralIds(owner))
+            .unwrap_or(Vec::new(&env));
+        let mut page = Vec::new(&env);
+        let end = offset.saturating_add(limit.min(100)).min(ids.len());
+        for i in offset..end {
+            if let Some(id) = ids.get(i) {
+                page.push_back(id);
+            }
+        }
+        page
     }
 
     // ── get_collateral_count ──────────────────────────────────────────────
