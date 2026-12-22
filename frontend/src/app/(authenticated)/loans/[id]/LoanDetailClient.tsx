@@ -12,6 +12,11 @@ import RepaymentCountdown from '@/components/RepaymentCountdown';
 import { useHealthFactor } from '@/hooks/useHealthFactor';
 import PrintButton from '@/components/PrintButton';
 import LoanQRCode from '@/components/LoanQRCode';
+import {
+  buildRepaymentSchedule,
+  downloadRepaymentScheduleCsv,
+  type RepaymentScheduleRow,
+} from '@/lib/repaymentSchedule';
 
 // Heavy component — loaded lazily to reduce initial JS bundle (#1070)
 const LoanRepaymentCalculator = dynamic(() => import('@/components/LoanRepaymentCalculator'), {
@@ -269,6 +274,14 @@ export default function LoanDetailClient() {
     }
   }
 
+  // Repayment schedule — derived from the loan terms (closes #1741).
+  const schedule: RepaymentScheduleRow[] = buildRepaymentSchedule({
+    loanId: loan.id,
+    outstanding: loan.outstanding ?? loan.amount,
+    createdAt: loan.createdAt,
+    repaymentDeadline: loan.repaymentDeadline,
+  });
+
   // Canonical URL for the QR code — links to the on-chain loan record page.
   const loanUrl =
     typeof window !== 'undefined'
@@ -286,8 +299,20 @@ export default function LoanDetailClient() {
         <Link href="/loans" className="text-brown/60 hover:text-brown text-sm">
           ← Back to Loans
         </Link>
-        {/* Print / Download PDF button — closes #1519 */}
-        <PrintButton />
+        <div className="flex items-center gap-2">
+          {/* Repayment schedule CSV export — closes #1741 */}
+          <button
+            type="button"
+            onClick={() => downloadRepaymentScheduleCsv(loan.id, schedule)}
+            disabled={schedule.length === 0}
+            aria-label="Download repayment schedule as CSV"
+            className="flex items-center gap-2 rounded-lg border border-brown/30 bg-white px-3 py-2 text-sm font-medium text-brown transition hover:bg-brown/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brown disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Download CSV
+          </button>
+          {/* Print / Download PDF button — closes #1519 */}
+          <PrintButton />
+        </div>
       </div>
 
       {/*
