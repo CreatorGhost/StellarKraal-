@@ -1,3 +1,5 @@
+extern crate std;
+
 use super::*;
 use soroban_sdk::{
     symbol_short, vec,
@@ -771,7 +773,7 @@ fn bench_liquidate_instruction_count() {
     let loan_id = client.request_loan(&borrower, &vec![&env, col], &600_000i128, &None);
     let loan_id = client.request_loan(&borrower, &vec![&env, col], &600_000i128, &None);
     client.set_ltv(&admin, &1000u32);
-    client.set_liquidation_threshold(&admin, &10u32);
+    client.set_liquidation_threshold(&admin, &1100u32);
 
     env.budget().reset_default();
     client.liquidate(&liquidator, &loan_id, &300_000i128);
@@ -816,8 +818,8 @@ fn assert_within_budget(entry: &str, metric: &str, actual: u64, baseline: u64) {
 /// Reads a `u64` baseline for `entry`/`metric` out of the stored JSON file.
 fn budget_baseline(entry: &str, metric: &str) -> u64 {
     let raw = include_str!("../budget-baselines.json");
-    let entry_key = format!("\"{}\"", entry);
-    let metric_key = format!("\"{}\"", metric);
+    let entry_key = std::format!("\"{}\"", entry);
+    let metric_key = std::format!("\"{}\"", metric);
 
     let entry_start = raw
         .find(&entry_key)
@@ -830,7 +832,7 @@ fn budget_baseline(entry: &str, metric: &str) -> u64 {
     let colon = after_key
         .find(':')
         .unwrap_or_else(|| panic!("malformed budget baseline `{}.{}`", entry, metric));
-    let value: String = after_key[colon + 1..]
+    let value: std::string::String = after_key[colon + 1..]
         .chars()
         .skip_while(|c| c.is_whitespace())
         .take_while(|c| c.is_ascii_digit())
@@ -926,7 +928,8 @@ fn budget_storage_size_baselines() {
             &1_000_000i128,
         );
         let loan_id = client.request_loan(&borrower, &vec![&env, col], &600_000i128, &None);
-        client.set_liquidation_threshold(&admin, &10u32);
+        client.set_ltv(&admin, &1000u32);
+        client.set_liquidation_threshold(&admin, &1100u32);
 
         env.budget().reset_default();
         client.liquidate(&liquidator, &loan_id, &300_000i128);
@@ -2124,6 +2127,8 @@ fn test_set_ltv_boundary_high() {
     let (env, cid, admin, oracle, token, treasury) = setup();
     init(&env, &cid, &admin, &oracle, &token, &treasury);
     let client = StellarKraalClient::new(&env, &cid);
+    // LTV must stay strictly below the liquidation threshold (8000 after init).
+    client.set_liquidation_threshold(&admin, &9500u32);
     client.set_ltv(&admin, &9000u32);
 }
 
@@ -2146,7 +2151,7 @@ fn test_set_ltv_above_max_fails() {
 }
 
 #[test]
-#[should_panic(expected = "#33")]
+#[should_panic(expected = "#34")]
 fn test_set_ltv_at_or_above_liquidation_threshold_fails() {
     let (env, cid, admin, oracle, token, treasury) = setup();
     init(&env, &cid, &admin, &oracle, &token, &treasury);
@@ -2156,7 +2161,7 @@ fn test_set_ltv_at_or_above_liquidation_threshold_fails() {
 }
 
 #[test]
-#[should_panic(expected = "#33")]
+#[should_panic(expected = "#34")]
 fn test_set_liquidation_threshold_at_or_below_ltv_fails() {
     let (env, cid, admin, oracle, token, treasury) = setup();
     init(&env, &cid, &admin, &oracle, &token, &treasury);

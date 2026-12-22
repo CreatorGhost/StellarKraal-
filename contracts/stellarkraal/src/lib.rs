@@ -1121,7 +1121,7 @@ impl StellarKraal {
         );
 
         env.events().publish(
-            (symbol_short!("collateral"), Symbol::new(&env, "transferred")),
+            (Symbol::new(&env, "collateral"), Symbol::new(&env, "transferred")),
             (collateral_id, previous_owner, new_owner),
         );
 

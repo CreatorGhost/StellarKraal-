@@ -1,3 +1,5 @@
+import { reportClientError } from "./errorReporting";
+
 type LogLevel = "debug" | "info" | "warn" | "error";
 
 interface LogEntry {

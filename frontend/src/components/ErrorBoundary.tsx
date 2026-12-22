@@ -69,7 +69,7 @@ function reportError(error: Error, info: React.ErrorInfo, section?: string) {
   // Forward to Sentry (or equivalent) when a DSN is configured (#1728).
   reportClientError(error, {
     section: section ?? "root",
-    componentStack: info.componentStack,
+    componentStack: info.componentStack ?? undefined,
   });
 
   console.error("[ErrorBoundary]", payload);
