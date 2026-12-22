@@ -8,21 +8,23 @@ COPY package*.json ./
 RUN npm ci
 COPY . .
 RUN npm run build
-RUN npm prune --omit=dev && npm cache clean --force
 
 # ── runner ───────────────────────────────────────────────────────────────────
 # Image size target: <300MB
+# Size reduction: the runtime stage installs production-only dependencies
+# (`npm ci --omit=dev`) and copies only dist/ + manifests from the builder,
+# so dev dependencies, TypeScript sources, and build tooling are excluded.
 FROM node:20-alpine AS runner
 ENV NODE_ENV=production
 WORKDIR /app
 # Create a dedicated non-root app user (uid/gid 1001) per CIS Docker Benchmark
 RUN addgroup --system --gid 1001 app && adduser --system --uid 1001 --ingroup app app
 COPY --from=builder --chown=app:app /app/package*.json ./
-COPY --from=builder --chown=app:app /app/node_modules ./node_modules
+RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=builder --chown=app:app /app/dist ./dist
 # Ensure uploads and SQLite data directories are writable by the app user
 RUN mkdir -p /app/uploads /app/data && chown -R app:app /app /app/uploads /app/data
-USER app
+USER 1001
 EXPOSE 3001
 CMD ["node", "dist/index.js"]
 

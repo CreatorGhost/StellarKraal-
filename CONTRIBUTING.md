@@ -179,27 +179,114 @@ Review the coverage summary printed at the end of the run. If your change lowers
 
 ### Running the Test Suites
 
+Each suite can be run on its own. The prerequisites and commands for each are listed below.
+
+#### Common prerequisites
+
+- **Node.js 20+** and npm (check with `node --version`).
+- **Rust toolchain** via `rustup`, plus the `wasm32-unknown-unknown` target (only needed for contract tests).
+- **Environment variables** — copy `.env.example` to `.env` in the relevant subdirectory and fill in the values. Run `./scripts/check-env.sh` to verify that all required variables are set before starting any suite.
+- **PostgreSQL** — required by the backend and E2E suites (see below).
+
+#### Contracts (Soroban / Rust)
+
+Prerequisites: Rust toolchain pinned by `contracts/stellarkraal/rust-toolchain.toml`, the
+`wasm32-unknown-unknown` target (`rustup target add wasm32-unknown-unknown`), and `stellar-cli`
+22+. No network access is required.
+
 ```bash
-# Frontend — Jest component tests
-npm run test:frontend
+# Main contract
+cd contracts/stellarkraal
+cargo test
 
-# Backend — unit + integration tests
-npm run test:backend
-
-# Smart contract — Soroban (Rust) tests
-npm run test:contract
-
-# End-to-end — Playwright
-npm run test:e2e
+# Lottery contract
+cd contracts/lottery
+cargo test
 ```
+
+Or from the repository root:
+
+```bash
+npm run test:contract
+```
+
+#### Backend (Jest)
+
+Prerequisites: Node.js 20+, dependencies installed (`cd backend && npm install`), a running
+PostgreSQL instance, and the backend `.env` populated from `backend/.env.example` (at minimum
+`DATABASE_URL`, `JWT_SECRET`, and `CONTRACT_ID`). Run `./scripts/check-env.sh` to confirm.
+
+```bash
+cd backend
+
+# Apply database migrations before the first run
+npm run migrate
+
+# Run the full backend suite
+npm test
+
+# Run a single test file or pattern
+npx jest src/path/to/file.test.ts
+```
+
+Or from the repository root: `npm run test:backend`.
+
+#### Frontend (Jest unit/component tests)
+
+Prerequisites: Node.js 20+, dependencies installed (`cd frontend && npm install`), and
+`frontend/.env.local` populated from `frontend/.env.example` (e.g. `NEXT_PUBLIC_API_URL`).
+No database or backend service is required for unit tests.
+
+```bash
+cd frontend
+
+# Run the full frontend suite
+npm test
+
+# Watch mode while developing
+npm run test -- --watch
+
+# Run a single test file
+npx jest path/to/file.test.tsx
+```
+
+Or from the repository root: `npm run test:frontend`.
+
+#### End-to-end (Playwright)
+
+Prerequisites: everything needed for the backend and frontend suites, plus:
+
+- PostgreSQL running with migrations applied (`cd backend && npm run migrate`).
+- Backend and frontend dev servers reachable (Playwright starts them via the `webServer`
+  entries in `playwright.e2e.config.ts`; set `E2E_BASE_URL` if you want to point at an
+  already-running instance).
+- E2E env vars from `.env.example` (e.g. `E2E_BASE_URL`, test wallet credentials). Run
+  `./scripts/check-env.sh` first.
+- Playwright browsers installed once: `npx playwright install --with-deps`.
+
+```bash
+# From the repository root
+npx playwright test --config playwright.e2e.config.ts
+
+# Run a single spec
+npx playwright test --config playwright.e2e.config.ts e2e/some.spec.ts
+
+# Open the interactive UI
+npx playwright test --config playwright.e2e.config.ts --ui
+```
+
+Or from the repository root: `npm run test:e2e`.
 
 For detailed instructions on running E2E tests locally, see [E2E Testing Guide](docs/testing/e2e-tests.md).
 
-Run the full suite before opening a PR:
+#### Running everything before a PR
 
 ```bash
 npm run test:frontend && npm run test:backend && npm run test:contract
 ```
+
+E2E tests are slower and require running services, so run them separately (or rely on CI) once
+the unit suites pass.
 
 ## Managing Dependencies
 

@@ -70,6 +70,17 @@
   --token-text-inverse: #ffffff;
   --token-border: #f0d9b8;
   --token-border-strong: #d4a05a;
+
+  /* ── Network indicator tokens (#1743) ──
+     Mainnet uses the neutral brand surface; testnet uses a distinct
+     amber/orange treatment so users immediately notice they are on testnet.
+     Both pairs meet WCAG AA (≥ 4.5:1) for normal text. */
+  --token-network-mainnet-bg: #e8f0e4;
+  --token-network-mainnet-text: #1f4d1f;
+  --token-network-mainnet-border: #7aa874;
+  --token-network-testnet-bg: #fde68a;
+  --token-network-testnet-text: #7c2d12;
+  --token-network-testnet-border: #d97706;
 }
 
 /* ── Dark mode CSS variables ── */
@@ -114,6 +125,14 @@
   --token-text-inverse: #1a1007;
   --token-border: #3d2810;
   --token-border-strong: #5d3c15;
+
+  /* ── Network indicator tokens — dark (#1743) ── */
+  --token-network-mainnet-bg: #12301a;
+  --token-network-mainnet-text: #a7e8b4;
+  --token-network-mainnet-border: #2f7a45;
+  --token-network-testnet-bg: #4a2a05;
+  --token-network-testnet-text: #fcd34d;
+  --token-network-testnet-border: #d97706;
 }
 
 /* ── Base styles using variables ── */
@@ -299,6 +318,41 @@ video {
     line-height: 1.25rem;
     font-weight: 500;
     color: var(--token-text-subtle);
+  }
+
+  /* ── Network indicator badge (#1743) ──
+     Persistent navbar badge showing which Stellar network is active.
+     Mainnet uses a calm green treatment; testnet uses a distinct amber
+     treatment so it is immediately obvious the user is on testnet. */
+  .network-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.125rem 0.5rem;
+    border-radius: 9999px;
+    border: 1px solid var(--token-network-mainnet-border);
+    background-color: var(--token-network-mainnet-bg);
+    color: var(--token-network-mainnet-text);
+    font-size: 0.6875rem;
+    line-height: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .network-badge--testnet {
+    border-color: var(--token-network-testnet-border);
+    background-color: var(--token-network-testnet-bg);
+    color: var(--token-network-testnet-text);
+  }
+
+  .network-badge__dot {
+    width: 0.4375rem;
+    height: 0.4375rem;
+    border-radius: 9999px;
+    background-color: currentColor;
+    flex-shrink: 0;
   }
 }
 
@@ -994,80 +1048,4 @@ video {
   .rounded-xl,
   .rounded-lg {
     border-radius: 4px !important;
-    border: 1px solid #ccc !important;
-  }
-
-  /* ── Prevent orphaned headings ── */
-  h1, h2, h3 {
-    page-break-after: avoid;
-    color: black !important;
-  }
-
-  /* ── Print header: StellarKraal branding injected before main content ── */
-  .print-header::before {
-    content: 'StellarKraal — Livestock Loan Agreement';
-    display: block;
-    font-size: 16pt;
-    font-weight: 700;
-    margin-bottom: 6mm;
-    padding-bottom: 3mm;
-    border-bottom: 2px solid #333;
-    color: black;
-  }
-
-  /* ── Print footer: printed date from data attribute ── */
-  .print-header::after {
-    content: 'Printed: ' attr(data-print-date);
-    display: block;
-    font-size: 9pt;
-    color: #555;
-    margin-top: 2mm;
-    margin-bottom: 6mm;
-  }
-
-  /* ── Force all text to black ── */
-  dl dt, dl dd, p, span, li, td, th {
-    color: black !important;
-  }
-
-  /* ── Health factor gauge: hide SVG animation, show text fallback ── */
-  [data-testid="health-factor-section"] svg {
-    display: none;
-  }
-
-  .health-factor-print-value {
-    display: block !important;
-  }
-}
-
-/* ── RTL / logical-property baseline (#1524) ───────────────────────────────
-   These utilities translate common directional padding/margin/text classes
-   into CSS logical properties so the layout mirrors correctly when
-   dir="rtl" is applied to <html>. Components should use these classes (or
-   the equivalent Tailwind logical utilities) instead of hard-coded
-   padding-left / margin-right / text-align: left declarations.
-   ────────────────────────────────────────────────────────────────────────── */
-
-/* Inline padding helpers (replaces pl-*/pr-* where direction matters) */
-.ps-4  { padding-inline-start: 1rem; }
-.pe-4  { padding-inline-end:   1rem; }
-.ps-6  { padding-inline-start: 1.5rem; }
-.pe-6  { padding-inline-end:   1.5rem; }
-
-/* Inline margin helpers */
-.ms-auto { margin-inline-start: auto; }
-.me-auto { margin-inline-end:   auto; }
-.ms-2    { margin-inline-start: 0.5rem; }
-.me-2    { margin-inline-end:   0.5rem; }
-
-/* Logical border sides */
-.border-s { border-inline-start-width: 1px; }
-.border-e { border-inline-end-width:   1px; }
-
-/* Text alignment that respects document direction */
-.text-start { text-align: start; }
-.text-end   { text-align: end; }
-
-/* RTL-safe float for inline elements (avoid; prefer flex instead) */
-[dir='rtl'] .float-left-ltr  { float: right; }
-[dir='rtl'] .float-right-ltr { float: left; }
+    border:
