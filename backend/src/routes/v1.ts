@@ -31,7 +31,7 @@ import {
   batchRegisterCollateral,
   getCollateralById,
 } from '../services/collateralService';
-import { getProfile, updateProfile, insertAuditEntry, listCollateral, listLoans, getLoan, getTransaction } from '../db/store';
+import { getProfile, updateProfile, insertAuditEntry, listCollateral, listCollateralCursor, listLoans, getLoan, getTransaction } from '../db/store';
 import { updateProfileSchema } from '../validators/profile';
 import { validate } from '../middleware/validate';
 import { auditMiddleware, redact, auditLogger } from '../middleware/audit';
@@ -243,6 +243,124 @@ v1Router.get(
     const result = await getHealthFactor(req.params.loanId as string);
     res.json(result);
   })
+);
+
+/**
+ * @openapi
+ * /collateral:
+ *   get:
+ *     tags:
+ *       - collateral
+ *     summary: List collateral records with cursor-based pagination
+ *     description: |
+ *       Returns a paginated list of collateral records. Supports both
+ *       cursor-based pagination (pass `cursor=` for the first page, then use
+ *       `nextCursor` from each response) and offset-based pagination via `page`.
+ *       Default page size is 20, maximum is 100. Closes #1350.
+ *     operationId: listCollateral
+ *     parameters:
+ *       - in: query
+ *         name: cursor
+ *         schema:
+ *           type: string
+ *         description: Opaque cursor token from a previous response (empty string = first page)
+ *       - in: query
+ *         name: limit
+ *         schema:
+ *           type: integer
+ *           minimum: 1
+ *           maximum: 100
+ *           default: 20
+ *         description: Maximum records to return
+ *       - in: query
+ *         name: page
+ *         schema:
+ *           type: integer
+ *           minimum: 1
+ *         description: Page number for offset-based pagination (ignored when cursor is present)
+ *       - in: query
+ *         name: status
+ *         schema:
+ *           type: string
+ *           enum: [available, pledged, liquidated]
+ *         description: Filter by collateral status
+ *       - in: query
+ *         name: ownerId
+ *         schema:
+ *           type: string
+ *         description: Filter by owner wallet address
+ *     responses:
+ *       '200':
+ *         description: Collateral list
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data:
+ *                   type: array
+ *                 nextCursor:
+ *                   type: string
+ *                   nullable: true
+ *                 hasMore:
+ *                   type: boolean
+ *                 totalCount:
+ *                   type: integer
+ *                 paginationMode:
+ *                   type: string
+ *                   enum: [cursor, offset]
+ *       '400':
+ *         $ref: '#/components/responses/ValidationError'
+ */
+v1Router.get(
+  '/collateral',
+  readLimiter,
+  (req: Request, res: Response) => {
+    const query = req.query as Record<string, string | undefined>;
+    const rawLimit = query.limit ? parseInt(query.limit, 10) : 20;
+    if (isNaN(rawLimit) || rawLimit < 1 || rawLimit > 100) {
+      return res.status(400).json({ error: 'limit must be an integer between 1 and 100' });
+    }
+
+    // Cursor mode: triggered when the `cursor` query param is present (even empty string)
+    if ('cursor' in query) {
+      const result = listCollateralCursor({
+        cursor: query.cursor ?? '',
+        limit: rawLimit,
+        status: query.status as 'available' | 'pledged' | 'liquidated' | undefined,
+        ownerId: query.ownerId,
+      });
+      return res.json({
+        data: result.data,
+        nextCursor: result.nextCursor,
+        hasMore: result.hasMore,
+        totalCount: result.totalCount,
+        limit: rawLimit,
+        paginationMode: 'cursor',
+      });
+    }
+
+    // Offset mode (legacy / backwards compat)
+    const page = query.page ? parseInt(query.page, 10) : 1;
+    if (isNaN(page) || page < 1) {
+      return res.status(400).json({ error: 'page must be a positive integer' });
+    }
+    const result = listCollateral({
+      status: query.status as 'available' | 'pledged' | 'liquidated' | undefined,
+      ownerId: query.ownerId,
+      page,
+      limit: rawLimit,
+    });
+    return res.json({
+      data: result.data,
+      total: result.total,
+      page: result.page,
+      limit: result.limit,
+      nextCursor: null,
+      hasMore: false,
+      paginationMode: 'offset',
+    });
+  }
 );
 
 v1Router.get('/collateral/:id', readLimiter, (req: Request, res: Response) => {

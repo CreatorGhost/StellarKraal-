@@ -1,5 +1,6 @@
 'use client';
-import { useState } from 'react';
+import { useState, useRef } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { LoanWizardProvider, useWizard, type SubmittedLoan } from '@/context/LoanWizardContext';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import { Button } from '@/components/ui';
@@ -21,6 +22,15 @@ interface Props {
   walletAddress: string;
 }
 
+/** Animation variants for forward (next) and backward (back) step transitions. */
+const stepVariants = {
+  enterForward:  { opacity: 0, x: 24 },
+  enterBackward: { opacity: 0, x: -24 },
+  center:        { opacity: 1, x: 0, transition: { duration: 0.22, ease: [0.16, 1, 0.3, 1] as [number, number, number, number] } },
+  exitForward:   { opacity: 0, x: -24, transition: { duration: 0.16, ease: [0.16, 1, 0.3, 1] as [number, number, number, number] } },
+  exitBackward:  { opacity: 0, x: 24,  transition: { duration: 0.16, ease: [0.16, 1, 0.3, 1] as [number, number, number, number] } },
+};
+
 function WizardInner({ walletAddress }: Props) {
   const { step, prevStep, reset } = useWizard();
   // Bumped on every retry so the ErrorBoundary's `key` changes and the
@@ -28,6 +38,13 @@ function WizardInner({ walletAddress }: Props) {
   // go back to (#522).
   const [retryKey, setRetryKey] = useState(0);
   const [submitted, setSubmitted] = useState<SubmittedLoan | null>(null);
+  // Track the last step so we can animate in the correct direction.
+  const prevStepRef = useRef(step);
+  const directionRef = useRef<'forward' | 'backward'>('forward');
+  if (step !== prevStepRef.current) {
+    directionRef.current = step > prevStepRef.current ? 'forward' : 'backward';
+    prevStepRef.current = step;
+  }
 
   // #1509: if the wallet disconnects or the session expires mid-flow, pause
   // the wizard (steps stay mounted, so no progress is lost) and prompt the
@@ -35,9 +52,14 @@ function WizardInner({ walletAddress }: Props) {
   const wallet = useOptionalWalletContext();
   const paused = Boolean(wallet?.needsReconnect);
 
+  function handleBack() {
+    directionRef.current = 'backward';
+    prevStep();
+  }
+
   function handleStepRetry() {
     setRetryKey((k) => k + 1);
-    prevStep();
+    handleBack();
   }
 
   function handleCancel() {
@@ -54,14 +76,9 @@ function WizardInner({ walletAddress }: Props) {
           <span className="text-xs font-semibold uppercase tracking-wider text-brown/50">
             Loan Request
           </span>
-          <div className="flex items-center gap-3">
-            <span className="text-xs font-medium text-brown/60" role="status" aria-live="polite">
-              Step {step} of {STEPS.length}
-            </span>
-            <Button variant="ghost" size="sm" onClick={handleCancel} className="text-xs py-1 px-2">
-              Cancel
-            </Button>
-          </div>
+          <span className="text-xs font-medium text-brown/60" role="status" aria-live="polite">
+            Step {step} of {STEPS.length}
+          </span>
         </div>
 
         <div
@@ -132,13 +149,15 @@ function WizardInner({ walletAddress }: Props) {
       {/* Step Content — each step is wrapped in its own ErrorBoundary (#522)
           so a crash in one step doesn't take down the whole wizard. Retry
           navigates back to the previous step (or, on step 1 where there is
-          none, simply remounts the step for another attempt). */}
-      <div className="relative p-6">
+          none, simply remounts the step for another attempt).
+          AnimatePresence drives a brief slide + fade transition to reinforce
+          the direction of navigation (#1343). */}
+      <div className="relative overflow-hidden">
         {paused && wallet && (
           <div
             role="alert"
             data-testid="wizard-paused"
-            className="mb-6 rounded-2xl border border-gold bg-cream p-5 text-center"
+            className="mb-6 rounded-2xl border border-gold bg-cream p-5 text-center mx-6 mt-6"
           >
             <h2 className="text-lg font-bold text-brown">Loan request paused</h2>
             <p className="mt-2 text-sm text-brown/70">
@@ -167,7 +186,7 @@ function WizardInner({ walletAddress }: Props) {
           {submitted && (
             <div
               role="status"
-              className="mb-6 rounded-2xl border border-green-200 bg-green-50 p-5 text-center"
+              className="mb-6 rounded-2xl border border-green-200 bg-green-50 p-5 text-center mx-6 mt-6"
             >
               <p className="text-4xl" aria-hidden="true">
                 ✅
@@ -202,47 +221,88 @@ function WizardInner({ walletAddress }: Props) {
               </dl>
             </div>
           )}
-          {step === 1 && (
-            <ErrorBoundary
-              key={`collateral-${retryKey}`}
-              section="Collateral"
-              onRetry={handleStepRetry}
-              retryLabel="↻ Try again"
+
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={`step-${step}-${retryKey}`}
+              initial={directionRef.current === 'forward' ? stepVariants.enterForward : stepVariants.enterBackward}
+              animate={stepVariants.center}
+              exit={directionRef.current === 'forward' ? stepVariants.exitForward : stepVariants.exitBackward}
+              className="p-6"
             >
-              <StepCollateral walletAddress={walletAddress} />
-            </ErrorBoundary>
-          )}
-          {step === 2 && (
-            <ErrorBoundary
-              key={`amount-${retryKey}`}
-              section="Amount"
-              onRetry={handleStepRetry}
-              retryLabel="← Back to previous step"
-            >
-              <StepAmount />
-            </ErrorBoundary>
-          )}
-          {step === 3 && (
-            <ErrorBoundary
-              key={`review-${retryKey}`}
-              section="Review"
-              onRetry={handleStepRetry}
-              retryLabel="← Back to previous step"
-            >
-              <StepReview />
-            </ErrorBoundary>
-          )}
-          {step === 4 && (
-            <ErrorBoundary
-              key={`confirm-${retryKey}`}
-              section="Confirm"
-              onRetry={handleStepRetry}
-              retryLabel="← Back to previous step"
-            >
-              <StepConfirm walletAddress={walletAddress} onSubmitted={setSubmitted} />
-            </ErrorBoundary>
-          )}
+              {step === 1 && (
+                <ErrorBoundary
+                  key={`collateral-${retryKey}`}
+                  section="Collateral"
+                  onRetry={handleStepRetry}
+                  retryLabel="↻ Try again"
+                >
+                  <StepCollateral walletAddress={walletAddress} />
+                </ErrorBoundary>
+              )}
+              {step === 2 && (
+                <ErrorBoundary
+                  key={`amount-${retryKey}`}
+                  section="Amount"
+                  onRetry={handleStepRetry}
+                  retryLabel="← Back to previous step"
+                >
+                  <StepAmount />
+                </ErrorBoundary>
+              )}
+              {step === 3 && (
+                <ErrorBoundary
+                  key={`review-${retryKey}`}
+                  section="Review"
+                  onRetry={handleStepRetry}
+                  retryLabel="← Back to previous step"
+                >
+                  <StepReview />
+                </ErrorBoundary>
+              )}
+              {step === 4 && (
+                <ErrorBoundary
+                  key={`confirm-${retryKey}`}
+                  section="Confirm"
+                  onRetry={handleStepRetry}
+                  retryLabel="← Back to previous step"
+                >
+                  <StepConfirm walletAddress={walletAddress} onSubmitted={setSubmitted} />
+                </ErrorBoundary>
+              )}
+            </motion.div>
+          </AnimatePresence>
         </div>
+
+        {/* Always-visible Back / Cancel navigation bar (#1343).
+            Back is hidden on step 1 (there is nowhere to go back to). */}
+        {!submitted && (
+          <div className="border-t border-brown/10 px-6 py-3 flex items-center justify-between bg-cream/60">
+            {step > 1 ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handleBack}
+                disabled={paused}
+                data-testid="wizard-back-btn"
+                aria-label={`Back to ${STEPS[step - 2]?.label ?? 'previous step'}`}
+              >
+                ← Back
+              </Button>
+            ) : (
+              <span />
+            )}
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleCancel}
+              className="text-xs py-1 px-2 text-brown/50"
+              data-testid="wizard-cancel-btn"
+            >
+              Cancel
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   );

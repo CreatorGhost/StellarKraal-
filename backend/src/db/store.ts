@@ -365,6 +365,95 @@ export function listDeletedCollateral(): CollateralRecord[] {
   return [...collateralTable.values()].filter((r) => r.deletedAt !== null);
 }
 
+/**
+ * Encode a cursor from a collateral record's `createdAt` timestamp and `id`.
+ * @param createdAt - ISO 8601 creation timestamp.
+ * @param id - Collateral record ID.
+ * @returns Base64url-encoded cursor string.
+ */
+export function encodeCollateralCursor(createdAt: string, id: string): string {
+  return Buffer.from(`${createdAt}|${id}`).toString('base64url');
+}
+
+/**
+ * Decode a cursor produced by {@link encodeCollateralCursor}.
+ * @param cursor - Base64url-encoded cursor string.
+ * @returns Decoded `{ createdAt, id }` or `null` if the cursor is malformed.
+ */
+export function decodeCollateralCursor(
+  cursor: string
+): { createdAt: string; id: string } | null {
+  try {
+    const decoded = Buffer.from(cursor, 'base64url').toString('utf8');
+    const pipeIdx = decoded.indexOf('|');
+    if (pipeIdx === -1) return null;
+    const createdAt = decoded.slice(0, pipeIdx);
+    const id = decoded.slice(pipeIdx + 1);
+    if (!createdAt || !id || isNaN(new Date(createdAt).getTime())) return null;
+    return { createdAt, id };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Return non-deleted collateral records using cursor-based pagination.
+ *
+ * Records are ordered by `(createdAt DESC, id DESC)` for stable traversal.
+ * The cursor encodes the `createdAt` + `id` of the last record seen.
+ *
+ * @param filters - Filter and pagination parameters.
+ * @param filters.cursor - Opaque page token from a previous response (empty string = first page).
+ * @param filters.limit - Page size (default 20, max 100).
+ * @param filters.status - Optional status filter.
+ * @param filters.ownerId - Optional owner filter.
+ * @returns `{ data, nextCursor, hasMore, totalCount }`.
+ */
+export function listCollateralCursor(filters?: {
+  cursor?: string;
+  limit?: number;
+  status?: CollateralStatus;
+  ownerId?: string;
+}): { data: CollateralRecord[]; nextCursor: string | null; hasMore: boolean; totalCount: number } {
+  const limit = Math.min(filters?.limit ?? 20, 100);
+
+  let results = [...collateralTable.values()].filter((r) => r.deletedAt === null);
+  if (filters?.status) results = results.filter((r) => r.status === filters.status);
+  if (filters?.ownerId) results = results.filter((r) => r.owner === filters.ownerId);
+
+  // Sort descending by (createdAt, id) for stable cursor traversal
+  results.sort((a, b) => {
+    const tDiff = new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    if (tDiff !== 0) return tDiff;
+    return b.id < a.id ? -1 : b.id > a.id ? 1 : 0;
+  });
+
+  const totalCount = results.length;
+
+  // Apply cursor position
+  if (filters?.cursor) {
+    const decoded = decodeCollateralCursor(filters.cursor);
+    if (decoded) {
+      const cursorTs = new Date(decoded.createdAt).getTime();
+      const cursorId = decoded.id;
+      const idx = results.findIndex((r) => {
+        const rTs = new Date(r.createdAt).getTime();
+        if (rTs !== cursorTs) return rTs < cursorTs;
+        return r.id <= cursorId;
+      });
+      results = idx === -1 ? [] : results.slice(idx);
+    }
+    // Invalid cursor is treated as first page (graceful degradation)
+  }
+
+  const page = results.slice(0, limit);
+  const hasMore = results.length > limit;
+  const last = page[page.length - 1];
+  const nextCursor = hasMore && last ? encodeCollateralCursor(last.createdAt, last.id) : null;
+
+  return { data: page, nextCursor, hasMore, totalCount };
+}
+
 // ── Loans ─────────────────────────────────────────────────────────────────────
 
 /**
