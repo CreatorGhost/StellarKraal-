@@ -38,29 +38,16 @@ jobs:
         with:
           toolchain: stable
 
-      - name: Cache cargo registry
-        uses: actions/cache@v3
+      - name: Cache Rust dependencies and build artifacts
+        uses: Swatinem/rust-cache@v2
         with:
-          path: ~/.cargo/registry
-          key: ${{ runner.os }}-cargo-registry-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-cargo-registry-
-
-      - name: Cache cargo index
-        uses: actions/cache@v3
-        with:
-          path: ~/.cargo/git
-          key: ${{ runner.os }}-cargo-git-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-cargo-git-
-
-      - name: Cache cargo build
-        uses: actions/cache@v3
-        with:
-          path: contracts/stellarkraal/target
-          key: ${{ runner.os }}-cargo-build-target-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-cargo-build-target-
+          # The contracts workspace (stellarkraal + lottery) is rooted at
+          # contracts/, so both packages share contracts/Cargo.lock and
+          # contracts/target. Caching that target directory avoids rebuilding
+          # dependencies from scratch on every run.
+          workspaces: "contracts -> target"
+          shared-key: soroban-contracts
+          cache-on-failure: true
 
       - name: Build Soroban contract (release, stellarkraal)
         run: |
