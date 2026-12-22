@@ -3,6 +3,10 @@
 # Staging secrets are stored as GitHub Actions environment secrets
 # under the "staging" environment (Settings → Environments → staging).
 #
+# Shared variables are loaded from .env via the env_file directive in
+# docker-compose.yml. This file only overrides staging-specific values,
+# driven by the STAGING_* variables documented in .env.example.
+#
 # Usage:
 #   docker compose -f docker-compose.yml -f docker-compose.staging.yml up -d
 
@@ -10,10 +14,8 @@ services:
   backend:
     environment:
       - NODE_ENV=staging
-      - PORT=3001
       - RPC_URL=${STAGING_RPC_URL:-https://soroban-testnet.stellar.org}
       - CONTRACT_ID=${STAGING_CONTRACT_ID}
-      - JWT_SECRET=${JWT_SECRET}
       - FRONTEND_URL=${STAGING_FRONTEND_URL:-https://staging.stellarkraal.example.com}
     logging:
       driver: json-file

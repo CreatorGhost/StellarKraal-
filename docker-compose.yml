@@ -2,6 +2,7 @@ services:
   postgres:
     image: postgres:15-alpine
     restart: unless-stopped
+    env_file: .env
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
@@ -23,6 +24,7 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    env_file: .env
     ports:
       - "6379:6379"
     volumes:
@@ -40,6 +42,7 @@ services:
   contract-builder:
     # Pinned to immutable digest — update via Dependabot (docker ecosystem)
     image: rust:1.78@sha256:5907e96b0293eb53bcc8f09b4883d71449808af289862950ede9a0e3cca44ff5
+    env_file: .env
     working_dir: /app
     volumes:
       - .:/app
@@ -72,6 +75,7 @@ services:
       - "3001:3001"
     env_file: .env
     environment:
+      # Compose-level overrides: in-network service hostnames and fixed container port.
       - PORT=3001
       - DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-stellarkraal}
       - REDIS_URL=redis://redis:6379
@@ -116,7 +120,8 @@ services:
       - "3000:3000"
     env_file: .env
     environment:
-      - NEXT_PUBLIC_API_URL=http://localhost:3001
+      # Compose-level override: browser-facing API URL resolved from the host.
+      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:3001}
     depends_on:
       backend:
         condition: service_healthy
@@ -145,6 +150,7 @@ services:
   loki:
     # Pinned to immutable digest — update via Dependabot (docker ecosystem)
     image: grafana/loki:2.9.4@sha256:f379a20ce9dd815884ed6446aad8819b81a8ba4d36b548ca14be8cecbc6cbca0
+    env_file: .env
     profiles:
       - monitoring
       - observability
@@ -173,6 +179,7 @@ services:
   promtail:
     # Pinned to immutable digest — update via Dependabot (docker ecosystem)
     image: grafana/promtail:2.9.4@sha256:3667f68c8f33a4b7f09292b926a94a449322ab7fe4c7768ef32928598561f968
+    env_file: .env
     profiles:
       - monitoring
       - observability
@@ -203,6 +210,7 @@ services:
   prometheus:
     # Pinned to immutable digest — update via Dependabot (docker ecosystem)
     image: prom/prometheus:v2.51.2@sha256:954e9f81b2f571f73d6e5b56e8ef0f81e5c36eb42e00fc4c95a36cf10b83abcf
+    env_file: .env
     profiles:
       - monitoring
       - observability
@@ -241,6 +249,7 @@ services:
   grafana:
     # Pinned to immutable digest — update via Dependabot (docker ecosystem)
     image: grafana/grafana:10.4.2@sha256:7d5faae481a4c6f436c99e98af11534f7fd5e8d3e35213552dd1dd02bc393d2e
+    env_file: .env
     profiles:
       - monitoring
       - observability
