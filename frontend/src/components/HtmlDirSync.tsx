@@ -25,6 +25,7 @@ import { useI18n, type Locale } from "@/context/I18nContext";
 const LOCALE_LANG: Record<Locale, string> = {
   en: "en",
   sw: "sw",
+  zu: "zu",
 };
 
 /** Locales that require right-to-left layout. */

@@ -35,11 +35,11 @@ function stripNonDigits(raw: string): string {
 
 /** Format a plain numeric string with locale thousands separators.
  *  Returns an empty string for empty/zero input to avoid showing "0". */
-function formatWithSeparator(plain: string): string {
+function formatWithSeparator(plain: string, locale?: string): string {
   if (!plain) return "";
   const n = parseInt(plain, 10);
   if (isNaN(n)) return "";
-  return n.toLocaleString("en-US");
+  return new Intl.NumberFormat(locale || undefined).format(n);
 }
 
 export const NumericInput = forwardRef<HTMLInputElement, NumericInputProps>(
