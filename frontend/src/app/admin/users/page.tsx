@@ -10,12 +10,15 @@
  *  - 20 rows per page default (configurable via Pagination)
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useDispatch } from 'react-redux';
 import { setCurrentPage } from '@/store/adminSlice';
 import { AppDispatch } from '@/store/store';
 import AdminLayout from '@/components/AdminLayout';
 import Card from '@/components/Card';
+import EmptyState from '@/components/EmptyState';
+import ErrorState from '@/components/ErrorState';
+import Skeleton from '@/components/Skeleton';
 import {
   AdminTable,
   AdminTableRow,
@@ -87,6 +90,25 @@ export default function UsersPage() {
   // ── Local state ─────────────────────────────────────────────────────────────
   const [users, setUsers] = useState<UserRow[]>(ALL_USERS);
   const [search, setSearch] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadUsers = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      // In production: fetch users from the admin API.
+      setUsers((prev) => prev);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to load users.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadUsers();
+  }, [loadUsers]);
 
   // Confirm dialog state
   const [confirmOpen, setConfirmOpen] = useState(false);

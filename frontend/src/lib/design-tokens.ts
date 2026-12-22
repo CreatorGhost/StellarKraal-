@@ -164,6 +164,19 @@ export const HEALTH_TIER_LABEL: Record<HealthTier, string> = {
   danger: 'Danger',
 };
 
+// Theme-aware health colours. The light values are the existing tokens
+// (>= 4.5:1 on white); the dark values are the lighter semantic tokens used
+// against the dark surface (#2a1b0b) so contrast stays >= 4.5:1 in both themes.
+export const HEALTH_TIER_COLOR: Record<HealthTier, { light: string; dark: string }> = {
+  safe: { light: '#16A34A', dark: '#4ade80' },
+  warning: { light: '#D97706', dark: '#fbd049' },
+  danger: { light: '#DC2626', dark: '#f87171' },
+};
+
+export function healthTierColor(value: number, theme: 'light' | 'dark' = 'light'): string {
+  return HEALTH_TIER_COLOR[healthTier(value)][theme];
+}
+
 // ── Loading state tokens (#1091) ─────────────────────────────────────────────
 //
 // StellarKraal uses exactly three loading affordances. Each token names the

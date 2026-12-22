@@ -4,6 +4,9 @@ import React, { useState, useCallback, useId } from 'react';
 import Card from '@/components/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/FormField';
+import EmptyState from '@/components/EmptyState';
+import ErrorState from '@/components/ErrorState';
+import Skeleton from '@/components/Skeleton';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import ScrollableTable from './ScrollableTable';
 
@@ -27,6 +30,8 @@ export interface LiquidatorWhitelistProps {
   loading?: boolean;
   /** Optional error message to display. */
   error?: string | null;
+  /** Called when the admin retries after a load error. */
+  onRetry?: () => void;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -53,6 +58,7 @@ export default function LiquidatorWhitelist({
   onRemove,
   loading = false,
   error = null,
+  onRetry,
 }: LiquidatorWhitelistProps) {
   const [newAddress, setNewAddress] = useState('');
   const [fieldError, setFieldError] = useState<string | null>(null);
@@ -153,11 +159,8 @@ export default function LiquidatorWhitelist({
 
         {/* Global error */}
         {error && (
-          <div
-            role="alert"
-            className="mb-4 rounded-xl border border-error/30 bg-error-light px-4 py-3 text-sm text-error-dark dark:bg-error/10 dark:text-red-300"
-          >
-            {error}
+          <div className="mb-4">
+            <ErrorState message={error} onRetry={onRetry ?? (() => undefined)} />
           </div>
         )}
 
@@ -211,18 +214,24 @@ export default function LiquidatorWhitelist({
 
         {/* Whitelist table */}
         {loading ? (
-          <div className="py-8 text-center" aria-busy="true" aria-label="Loading whitelist">
-            <div className="inline-block h-6 w-6 animate-spin rounded-full border-2 border-gold-500 border-t-transparent" />
+          <div
+            className="space-y-3 py-4"
+            aria-busy="true"
+            aria-label="Loading whitelist"
+            data-testid="liquidator-whitelist-skeleton"
+          >
+            <Skeleton variant="text" className="w-1/3" />
+            <Skeleton variant="text" />
+            <Skeleton variant="text" />
+            <Skeleton variant="text" className="w-2/3" />
           </div>
         ) : liquidators.length === 0 ? (
-          <div
-            id={listId}
-            className="rounded-xl border-2 border-dashed border-brown-200 dark:border-brown-700 py-10 text-center"
-            aria-label="Whitelist is empty"
-          >
-            <p className="text-sm text-brown-500 dark:text-cream-400">
-              No approved liquidators yet.
-            </p>
+          <div id={listId} aria-label="Whitelist is empty">
+            <EmptyState
+              icon="🛡️"
+              title="No approved liquidators yet"
+              description="Add a Stellar address above to restrict liquidation to approved addresses. Until then, any address can liquidate undercollateralised loans."
+            />
           </div>
         ) : (
           <ScrollableTable

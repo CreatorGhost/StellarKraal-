@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { useReducedMotion } from 'framer-motion';
-import { healthColor } from '@/lib/design-tokens';
+import { healthColor, healthTier, HEALTH_TIER_ICON, HEALTH_TIER_LABEL } from '@/lib/design-tokens';
 
 interface DataPoint {
   date: string;       // ISO date string
@@ -297,7 +297,9 @@ export default function HealthGauge({ value, history, loading }: Props) {
   const frac = Math.min(value / 20_000, 1); // cap at 200% (2.0x)
   const displayValue = (value / 10_000).toFixed(2);
   const color = healthColor(value);
-  const label = value >= 15_000 ? 'Safe' : value >= 10_000 ? 'Warning' : 'Danger';
+  const tier = healthTier(value);
+  const label = HEALTH_TIER_LABEL[tier];
+  const tierIcon = HEALTH_TIER_ICON[tier];
 
   const reducedMotion = useReducedMotion();
 
@@ -423,6 +425,8 @@ export default function HealthGauge({ value, history, loading }: Props) {
           {displayValue}x
         </text>
 
+
+
         {/* Direction indicator */}
         {direction !== 'none' && (
           <text
@@ -440,8 +444,9 @@ export default function HealthGauge({ value, history, loading }: Props) {
         )}
       </svg>
 
-      {/* Label below */}
-      <span className="text-sm font-semibold mt-1" style={{ color }}>
+      {/* Label below — icon + text so state is never conveyed by colour alone */}
+      <span className="text-sm font-semibold mt-1 inline-flex items-center gap-1" style={{ color }}>
+        <span aria-hidden="true">{tierIcon}</span>
         {label}
       </span>
 

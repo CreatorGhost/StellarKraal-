@@ -2,6 +2,26 @@ import type { Variants, Transition } from "framer-motion";
 import { useReducedMotion } from "framer-motion";
 
 /**
+ * Pure helper: collapses every variant to an instant transition so that
+ * `prefers-reduced-motion: reduce` users see the final state without motion.
+ * Exported separately from the hook so it can be unit-tested without React.
+ */
+export function collapseVariants(variants: Variants): Variants {
+  const collapsed: Variants = {};
+  for (const [key, value] of Object.entries(variants)) {
+    if (typeof value === "function") {
+      collapsed[key] = value;
+      continue;
+    }
+    collapsed[key] = { ...value, transition: instantTransition };
+  }
+  return collapsed;
+}
+
+/** Instant transition used when the user prefers reduced motion. */
+export const instantTransition: Transition = { duration: 0 };
+
+/**
  * Shared animation tokens.
  *
  * All durations are expressed in seconds (Framer Motion convention) but are
@@ -23,9 +43,6 @@ export const transitions = {
   base: { duration: DURATIONS.base, ease: EASE_OUT } as Transition,
 } as const;
 
-/** Instant transition used when the user prefers reduced motion. */
-export const instantTransition: Transition = { duration: 0 };
-
 /**
  * Returns the appropriate transition for the given preset, collapsing to an
  * instant transition when `prefers-reduced-motion` is set.
@@ -43,16 +60,7 @@ export function useMotionTransition(preset: keyof typeof transitions = "base"): 
 export function useReducedMotionVariants(variants: Variants): Variants {
   const prefersReducedMotion = useReducedMotion();
   if (!prefersReducedMotion) return variants;
-
-  const collapsed: Variants = {};
-  for (const [key, value] of Object.entries(variants)) {
-    if (typeof value === "function") {
-      collapsed[key] = value;
-      continue;
-    }
-    collapsed[key] = { ...value, transition: instantTransition };
-  }
-  return collapsed;
+  return collapseVariants(variants);
 }
 
 /** Fade + slight upward slide — used for page transitions */

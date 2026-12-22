@@ -1,11 +1,14 @@
 'use client';
 
-import { useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useDispatch } from 'react-redux';
 import { setCurrentPage } from '@/store/adminSlice';
 import { AppDispatch } from '@/store/store';
 import AdminLayout from '@/components/AdminLayout';
 import Card from '@/components/Card';
+import EmptyState from '@/components/EmptyState';
+import ErrorState from '@/components/ErrorState';
+import Skeleton from '@/components/Skeleton';
 import {
   AdminTable,
   AdminTableRow,
@@ -49,16 +52,17 @@ const DEMO_FLAGGED: FlaggedItem[] = [];
 const DEMO_QUEUE: QueueItem[] = [];
 const DEMO_RECENT_ACTIONS: RecentAction[] = [];
 
-function EmptyRow({ colSpan, message }: { colSpan: number; message: string }) {
+function SkeletonRows({ colSpan, rows = 3 }: { colSpan: number; rows?: number }) {
   return (
-    <tr>
-      <td
-        colSpan={colSpan}
-        className="px-4 py-8 text-center text-sm text-brown/60 dark:text-cream/60"
-      >
-        {message}
-      </td>
-    </tr>
+    <>
+      {Array.from({ length: rows }).map((_, i) => (
+        <tr key={i}>
+          <td colSpan={colSpan} className="px-4 py-3">
+            <Skeleton variant="text" />
+          </td>
+        </tr>
+      ))}
+    </>
   );
 }
 
@@ -76,6 +80,33 @@ export default function ModerationPage() {
     dispatch(setCurrentPage(pageData));
   }, [dispatch, pageData]);
 
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadModeration = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      // In production: fetch flagged content, queue and recent actions.
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to load moderation data.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadModeration();
+  }, [loadModeration]);
+
+  if (error) {
+    return (
+      <AdminLayout>
+        <ErrorState message={error} onRetry={loadModeration} />
+      </AdminLayout>
+    );
+  }
+
   return (
     <AdminLayout>
       <div className="space-y-6">
@@ -85,11 +116,18 @@ export default function ModerationPage() {
           }
         >
           <AdminTable columns={FLAGGED_COLUMNS} caption="Flagged content table">
-            {DEMO_FLAGGED.length === 0 ? (
-              <EmptyRow
-                colSpan={FLAGGED_COLUMNS.length}
-                message="No flagged content to moderate at this time."
-              />
+            {loading ? (
+              <SkeletonRows colSpan={FLAGGED_COLUMNS.length} />
+            ) : DEMO_FLAGGED.length === 0 ? (
+              <tr>
+                <td colSpan={FLAGGED_COLUMNS.length} className="px-4 py-6">
+                  <EmptyState
+                    icon="🚩"
+                    title="No flagged content"
+                    description="Nothing has been flagged for moderation. New reports will appear here."
+                  />
+                </td>
+              </tr>
             ) : (
               DEMO_FLAGGED.map((item, index) => (
                 <AdminTableRow key={item.id} index={index}>
@@ -112,11 +150,18 @@ export default function ModerationPage() {
           }
         >
           <AdminTable columns={QUEUE_COLUMNS} caption="Moderation queue table">
-            {DEMO_QUEUE.length === 0 ? (
-              <EmptyRow
-                colSpan={QUEUE_COLUMNS.length}
-                message="Queue is empty."
-              />
+            {loading ? (
+              <SkeletonRows colSpan={QUEUE_COLUMNS.length} />
+            ) : DEMO_QUEUE.length === 0 ? (
+              <tr>
+                <td colSpan={QUEUE_COLUMNS.length} className="px-4 py-6">
+                  <EmptyState
+                    icon="📋"
+                    title="Moderation queue is empty"
+                    description="There are no pending requests awaiting review right now."
+                  />
+                </td>
+              </tr>
             ) : (
               DEMO_QUEUE.map((item, index) => (
                 <AdminTableRow key={item.id} index={index}>
@@ -136,11 +181,18 @@ export default function ModerationPage() {
           }
         >
           <AdminTable columns={RECENT_ACTIONS_COLUMNS} caption="Recent moderation actions table">
-            {DEMO_RECENT_ACTIONS.length === 0 ? (
-              <EmptyRow
-                colSpan={RECENT_ACTIONS_COLUMNS.length}
-                message="No recent moderation actions."
-              />
+            {loading ? (
+              <SkeletonRows colSpan={RECENT_ACTIONS_COLUMNS.length} />
+            ) : DEMO_RECENT_ACTIONS.length === 0 ? (
+              <tr>
+                <td colSpan={RECENT_ACTIONS_COLUMNS.length} className="px-4 py-6">
+                  <EmptyState
+                    icon="🕘"
+                    title="No recent moderation actions"
+                    description="Moderator actions will be listed here once they are taken."
+                  />
+                </td>
+              </tr>
             ) : (
               DEMO_RECENT_ACTIONS.map((action, index) => (
                 <AdminTableRow key={action.id} index={index}>

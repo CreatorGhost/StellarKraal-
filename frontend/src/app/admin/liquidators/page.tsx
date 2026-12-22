@@ -23,8 +23,25 @@ export default function LiquidatorsPage() {
   }, [dispatch, pageData]);
 
   const [liquidators, setLiquidators] = useState<LiquidatorEntry[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const loadLiquidators = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      // In production: fetch the whitelist from the Soroban contract.
+      setLiquidators((prev) => prev);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to load liquidators.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadLiquidators();
+  }, [loadLiquidators]);
 
   const handleAdd = useCallback(async (address: string) => {
     setError(null);
@@ -62,6 +79,7 @@ export default function LiquidatorsPage() {
           onRemove={handleRemove}
           loading={loading}
           error={error}
+          onRetry={loadLiquidators}
         />
       </div>
     </AdminLayout>

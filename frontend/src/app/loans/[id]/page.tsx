@@ -222,7 +222,7 @@ export default function LoanDetailPage() {
 
   return (
     <main
-      className={`mx-auto max-w-2xl px-4 py-10 print-header ${loan.status === 'active' ? 'pb-44 sm:pb-10' : ''}`}
+      className={`mx-auto max-w-2xl overflow-x-hidden px-4 py-10 print-header ${loan.status === 'active' ? 'pb-44 sm:pb-10' : ''}`}
       data-print-date={new Date().toLocaleDateString()}
     >
       <Breadcrumb />
@@ -271,13 +271,13 @@ export default function LoanDetailPage() {
             )}
           </button>
         </div>
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 text-sm">
           <dt className="text-brown/50">Borrower</dt>
-          <dd className="font-medium text-brown truncate" title={loan.borrower}>
+          <dd className="font-medium text-brown truncate min-w-0" title={loan.borrower}>
             {loan.borrower.slice(0, 8)}…{loan.borrower.slice(-4)}
           </dd>
           <dt className="text-brown/50">Collateral ID</dt>
-          <dd className="font-medium text-brown">{loan.collateral_id}</dd>
+          <dd className="font-medium text-brown break-all min-w-0">{loan.collateral_id}</dd>
           <dt className="text-brown/50">Amount</dt>
           <dd className="font-medium text-brown">{(loan.amount / 1e7).toFixed(2)} XLM</dd>
           <dt className="text-brown/50">Outstanding Balance</dt>
@@ -320,8 +320,11 @@ export default function LoanDetailPage() {
           {loan.collateral && loan.collateral.length > 0 ? (
             <ul className="divide-y divide-brown/10">
               {loan.collateral.map((item) => (
-                <li key={item.id} className="flex items-center justify-between py-2 text-sm">
-                  <span className="font-medium text-brown">{item.asset}</span>
+                <li
+                  key={item.id}
+                  className="flex flex-col gap-1 py-2 text-sm sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <span className="font-medium text-brown break-all">{item.asset}</span>
                   <span className="text-brown/60">
                     {(item.amount / 1e7).toFixed(2)}
                     {typeof item.value === 'number' && (
@@ -349,14 +352,19 @@ export default function LoanDetailPage() {
           {loan.transactions && loan.transactions.length > 0 ? (
             <ul className="divide-y divide-brown/10">
               {loan.transactions.map((tx) => (
-                <li key={tx.id} className="flex items-center justify-between py-2 text-sm">
-                  <div>
+                <li
+                  key={tx.id}
+                  className="flex flex-col gap-1 py-2 text-sm sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="min-w-0">
                     <span className="font-medium text-brown capitalize">{tx.type}</span>
-                    <span className="ml-2 text-brown/40">
+                    <span className="ml-2 text-brown/40 break-words">
                       {new Date(tx.timestamp).toLocaleString()}
                     </span>
                   </div>
-                  <span className="text-brown/60">{(tx.amount / 1e7).toFixed(2)} XLM</span>
+                  <span className="shrink-0 text-brown/60">
+                    {(tx.amount / 1e7).toFixed(2)} XLM
+                  </span>
                 </li>
               ))}
             </ul>

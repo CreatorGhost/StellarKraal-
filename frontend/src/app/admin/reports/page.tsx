@@ -1,11 +1,14 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useDispatch } from 'react-redux';
 import { setCurrentPage } from '@/store/adminSlice';
 import { AppDispatch } from '@/store/store';
 import AdminLayout from '@/components/AdminLayout';
 import Card from '@/components/Card';
+import EmptyState from '@/components/EmptyState';
+import ErrorState from '@/components/ErrorState';
+import Skeleton from '@/components/Skeleton';
 import {
   AdminTable,
   AdminTableRow,
@@ -159,7 +162,32 @@ export default function ReportsPage() {
     dispatch(setCurrentPage(pageData));
   }, [dispatch, pageData]);
 
+  const loadReports = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      // In production: fetch report rows and error logs from the API.
+      setLoans((prev) => prev);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to load reports.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadReports();
+  }, [loadReports]);
+
   const hasData = MOCK_REPORT_DATA.length > 0;
+
+  if (error) {
+    return (
+      <AdminLayout>
+        <ErrorState message={error} onRetry={loadReports} />
+      </AdminLayout>
+    );
+  }
 
   return (
     <AdminLayout>
@@ -190,6 +218,25 @@ export default function ReportsPage() {
           }
         >
           {/* Report data table */}
+          {loading ? (
+            <div
+              className="space-y-3 py-4"
+              aria-busy="true"
+              aria-label="Loading reports"
+              data-testid="reports-skeleton"
+            >
+              <Skeleton variant="text" className="w-1/3" />
+              <Skeleton variant="text" />
+              <Skeleton variant="text" />
+              <Skeleton variant="text" className="w-2/3" />
+            </div>
+          ) : MOCK_REPORT_DATA.length === 0 ? (
+            <EmptyState
+              icon="📊"
+              title="No reports available"
+              description="Generated reports will appear here once the first reporting period closes."
+            />
+          ) : (
           <div className="overflow-x-auto">
             <table className="min-w-full text-sm text-brown dark:text-cream">
               <thead>
@@ -234,8 +281,26 @@ export default function ReportsPage() {
               </tbody>
             </table>
           </div>
+          )}
           <AdminTable columns={REPORT_COLUMNS} caption="System reports table">
-            {DEMO_REPORTS.map((report, index) => (
+            {loading ? (
+              <tr>
+                <td colSpan={REPORT_COLUMNS.length} className="px-4 py-3">
+                  <Skeleton variant="text" />
+                </td>
+              </tr>
+            ) : DEMO_REPORTS.length === 0 ? (
+              <tr>
+                <td colSpan={REPORT_COLUMNS.length} className="px-4 py-6">
+                  <EmptyState
+                    icon="🗂️"
+                    title="No system reports yet"
+                    description="Scheduled report exports will be listed here once they are generated."
+                  />
+                </td>
+              </tr>
+            ) : (
+            DEMO_REPORTS.map((report, index) => (
               <AdminTableRow key={report.id} index={index}>
                 <AdminTableCell className="font-medium">{report.name}</AdminTableCell>
                 <AdminTableCell>{report.period}</AdminTableCell>
@@ -249,7 +314,8 @@ export default function ReportsPage() {
                   </a>
                 </AdminTableCell>
               </AdminTableRow>
-            ))}
+            ))
+            )}
           </AdminTable>
         </Card>
 
@@ -262,13 +328,20 @@ export default function ReportsPage() {
           }
         >
           <AdminTable columns={ERROR_LOG_COLUMNS} caption="Error logs table">
-            {DEMO_ERROR_LOGS.length === 0 ? (
+            {loading ? (
               <tr>
-                <td
-                  colSpan={ERROR_LOG_COLUMNS.length}
-                  className="px-4 py-8 text-center text-sm text-brown/60 dark:text-cream/60"
-                >
-                  No errors detected.
+                <td colSpan={ERROR_LOG_COLUMNS.length} className="px-4 py-3">
+                  <Skeleton variant="text" />
+                </td>
+              </tr>
+            ) : DEMO_ERROR_LOGS.length === 0 ? (
+              <tr>
+                <td colSpan={ERROR_LOG_COLUMNS.length} className="px-4 py-6">
+                  <EmptyState
+                    icon="✅"
+                    title="No errors detected"
+                    description="The system has not logged any errors for the selected period."
+                  />
                 </td>
               </tr>
             ) : (
