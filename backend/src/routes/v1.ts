@@ -14,6 +14,7 @@ import {
   getDeliveryLogs,
   deleteWebhook,
   replayDeadLetterWebhooks,
+  rotateWebhookSecret,
 } from '../webhooks';
 import { timeoutMiddleware } from '../middleware/timeout';
 import { writeLimiter, readLimiter } from '../middleware/rateLimit';
@@ -428,12 +429,37 @@ v1Router.post(
   timeoutMiddleware(parseInt(config.TIMEOUT_WRITE_MS, 10)),
   validate(registerWebhookSchema, { errorShape: 'issues' }),
   (req: ValidatedRequest<typeof registerWebhookSchema>, res: Response) => {
-    const { url, encrypt } = req.body;
+    const { url, encrypt, events } = req.body;
     try {
-      return res.status(201).json(registerWebhook(url, encrypt === true));
+      return res.status(201).json(registerWebhook(url, encrypt === true, events));
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Failed to register webhook';
       return res.status(400).json({ error: message });
+    }
+  }
+);
+
+v1Router.post(
+  '/admin/webhooks/:id/rotate-secret',
+  requireRole('admin'),
+  auditMiddleware,
+  timeoutMiddleware(parseInt(config.TIMEOUT_WRITE_MS, 10)),
+  (req: Request, res: Response) => {
+    const graceMsRaw = req.body?.graceMs;
+    const graceMs =
+      typeof graceMsRaw === 'number' && Number.isFinite(graceMsRaw) && graceMsRaw >= 0
+        ? graceMsRaw
+        : undefined;
+    try {
+      const reg = rotateWebhookSecret(req.params.id as string, graceMs);
+      return res.json({
+        id: reg.id,
+        secret: reg.secret,
+        previousSecretExpiresAt: reg.previousSecretExpiresAt,
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Failed to rotate webhook secret';
+      return res.status(404).json({ error: message });
     }
   }
 );

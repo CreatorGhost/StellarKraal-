@@ -9,6 +9,7 @@
  * `validators/collateral.ts` / `validators/profile.ts`.
  */
 import { z } from 'zod';
+import { WEBHOOK_EVENTS } from '../webhooks';
 
 const nonEmptyString = (field: string) =>
   z
@@ -20,6 +21,9 @@ const nonEmptyString = (field: string) =>
 export const registerWebhookSchema = z.object({
   url: nonEmptyString('url').pipe(z.url({ error: 'url must be a valid URL' })),
   encrypt: z.boolean({ error: 'encrypt must be a boolean' }).optional(),
+  events: z
+    .array(z.enum(WEBHOOK_EVENTS, { error: 'events must contain known webhook event names' }))
+    .optional(),
 });
 
 /** POST /api/v1/webhooks/:id/deliveries */

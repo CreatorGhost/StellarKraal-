@@ -386,6 +386,63 @@ def verify_signature(raw_body: bytes, signature: str, secret: str) -> bool:
 
 ---
 
+## Rotating a webhook secret
+
+Secrets can be rotated without breaking receivers. During a grace period the
+delivery header carries **both** signatures, comma-separated:
+
+```
+X-StellarKraal-Signature: sha256=<new-hex>,sha256=<old-hex>
+```
+
+Receivers should split the header on `,` and accept the delivery if **any**
+value matches a secret they trust. This lets you deploy the new secret on the
+receiver side before the old one stops being sent.
+
+### Procedure
+
+1. **Rotate on the server.** Call the admin endpoint (or set the new
+   `WEBHOOK_SECRET` and move the old value to `WEBHOOK_SECRET_PREVIOUS`):
+
+   ```http
+   POST /api/v1/admin/webhooks/:id/rotate-secret
+   Authorization: Bearer <ADMIN_API_KEY>
+   Content-Type: application/json
+
+   { "graceMs": 86400000 }
+   ```
+
+   The response contains the new `secret` (shown once) and
+   `previousSecretExpiresAt`. `graceMs` defaults to 24 hours.
+
+2. **Update receivers.** Deploy the new secret to your endpoint. Until it is
+   deployed, receivers can keep verifying against the old secret because both
+   signatures are present in the header.
+
+3. **Wait for the grace period to elapse.** After `previousSecretExpiresAt`
+   only the new signature is sent and the old secret is no longer accepted.
+
+4. **Clean up.** Remove `WEBHOOK_SECRET_PREVIOUS` from the environment once
+   every receiver has migrated.
+
+### Verifying during rotation
+
+```js
+function verifyAny(rawBody, headerValue, secrets) {
+  const provided = (headerValue || '').split(',').map((s) => s.trim()).filter(Boolean);
+  return secrets.some((secret) => {
+    const expected = 'sha256=' + crypto.createHmac('sha256', secret).update(rawBody).digest('hex');
+    return provided.some((sig) => {
+      const a = Buffer.from(sig);
+      const b = Buffer.from(expected);
+      return a.length === b.length && crypto.timingSafeEqual(a, b);
+    });
+  });
+}
+```
+
+---
+
 ## Retry behaviour, backoff, and idempotency
 
 Webhook deliveries are **at-least-once**. A delivery is considered successful
