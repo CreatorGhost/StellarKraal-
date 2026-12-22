@@ -28,10 +28,25 @@ try {
   // Directory may already exist
 }
 
-const transports: winston.transport[] = [new winston.transports.Console()];
+// In production (or when log shipping is enabled) logs are emitted as JSON to
+// stdout so a central collector (Loki, CloudWatch, etc.) can ingest them.
+const shipLogs = isProd || config.LOG_SHIPPING;
 
-// Add daily rotation file transport in production
-if (isProd) {
+const transports: winston.transport[] = [
+  new winston.transports.Console({
+    format: shipLogs
+      ? winston.format.combine(
+          requestContextFormat,
+          winston.format.timestamp(),
+          winston.format.errors({ stack: true }),
+          winston.format.json()
+        )
+      : undefined,
+  }),
+];
+
+// Add daily rotation file transport in production unless shipping to stdout only
+if (isProd && !config.LOG_SHIPPING) {
   transports.push(
     new DailyRotateFile({
       filename: path.join(LOG_DIR, "app-%DATE%.log"),
@@ -49,7 +64,7 @@ if (isProd) {
 
 const logger = winston.createLogger({
   level: config.LOG_LEVEL,
-  format: isProd
+  format: shipLogs
     ? winston.format.combine(
         requestContextFormat,
         winston.format.timestamp(),

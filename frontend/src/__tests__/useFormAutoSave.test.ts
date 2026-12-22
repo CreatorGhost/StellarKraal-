@@ -7,6 +7,7 @@ describe('useFormAutoSave', () => {
 
   beforeEach(() => {
     sessionStorage.clear();
+    localStorage.clear();
     jest.useFakeTimers();
   });
 
@@ -305,6 +306,146 @@ describe('useFormAutoSave', () => {
       });
 
       expect(restored).toEqual(savedData);
+    });
+  });
+
+  // ── Expiry-based cleanup (#493) ─────────────────────────────────────────
+
+  describe('expiry-based cleanup', () => {
+    it('discards a draft with no expiresAt (legacy shape)', () => {
+      sessionStorage.setItem(
+        storageKey,
+        JSON.stringify({ data: { field1: 'old' }, timestamp: new Date().toISOString() })
+      );
+
+      const { result } = renderHook(() => useFormAutoSave({ storageKey, data: { field1: '' } }));
+
+      expect(result.current.hasSavedData).toBe(false);
+      expect(sessionStorage.getItem(storageKey)).toBeNull();
+    });
+
+    it('discards a draft whose expiresAt is further away than the TTL', () => {
+      sessionStorage.setItem(
+        storageKey,
+        JSON.stringify({ data: { field1: 'tampered' }, expiresAt: Date.now() + 10 * 3_600_000 })
+      );
+
+      const { result } = renderHook(() =>
+        useFormAutoSave({ storageKey, data: { field1: '' }, expiryMs: 3_600_000 })
+      );
+
+      expect(result.current.hasSavedData).toBe(false);
+      expect(sessionStorage.getItem(storageKey)).toBeNull();
+    });
+
+    it('removes invalid JSON from sessionStorage', () => {
+      sessionStorage.setItem(storageKey, '{not json');
+      renderHook(() => useFormAutoSave({ storageKey, data: { field1: '' } }));
+      expect(sessionStorage.getItem(storageKey)).toBeNull();
+    });
+
+    it('does not restore a draft that expired while the prompt was open', () => {
+      sessionStorage.setItem(
+        storageKey,
+        JSON.stringify({ data: { field1: 'fresh' }, expiresAt: Date.now() + 1000 })
+      );
+
+      const { result } = renderHook(() => useFormAutoSave({ storageKey, data: { field1: '' } }));
+      expect(result.current.hasSavedData).toBe(true);
+
+      act(() => {
+        jest.advanceTimersByTime(1001);
+      });
+
+      let restored: { field1: string } | null = { field1: 'sentinel' };
+      act(() => {
+        restored = result.current.restoreSavedData();
+      });
+      expect(restored).toBeNull();
+      expect(result.current.hasSavedData).toBe(false);
+      expect(sessionStorage.getItem(storageKey)).toBeNull();
+    });
+
+    it('removes a legacy draft left in localStorage on mount', () => {
+      localStorage.setItem(
+        storageKey,
+        JSON.stringify({ walletAddress, data: { field1: 'legacy' } })
+      );
+
+      renderHook(() => useFormAutoSave({ storageKey, data: { field1: '' } }));
+
+      expect(localStorage.getItem(storageKey)).toBeNull();
+    });
+
+    it('never writes to localStorage', () => {
+      const setItem = jest.spyOn(Storage.prototype, 'setItem');
+      renderHook(() =>
+        useFormAutoSave({ storageKey, data: { field1: 'value' }, walletAddress, interval: 1000 })
+      );
+
+      act(() => {
+        jest.advanceTimersByTime(1000);
+      });
+
+      expect(localStorage.getItem(storageKey)).toBeNull();
+      expect(sessionStorage.getItem(storageKey)).toBeTruthy();
+      for (const [, value] of setItem.mock.calls) {
+        expect(value).not.toContain(walletAddress);
+      }
+      setItem.mockRestore();
+    });
+
+    it('dismissSavedData discards the draft and hides the prompt', () => {
+      sessionStorage.setItem(
+        storageKey,
+        JSON.stringify({ data: { field1: 'saved' }, expiresAt: Date.now() + 3_600_000 })
+      );
+
+      const { result } = renderHook(() => useFormAutoSave({ storageKey, data: { field1: '' } }));
+      expect(result.current.hasSavedData).toBe(true);
+
+      act(() => {
+        result.current.dismissSavedData();
+      });
+
+      expect(result.current.hasSavedData).toBe(false);
+      expect(sessionStorage.getItem(storageKey)).toBeNull();
+    });
+  });
+
+  describe('shouldSave option', () => {
+    it('skips saving when the predicate returns false', () => {
+      renderHook(() =>
+        useFormAutoSave({
+          storageKey,
+          data: { animalType: 'cattle', quantity: '' },
+          interval: 1000,
+          shouldSave: (d) => d.quantity.length > 0,
+        })
+      );
+
+      act(() => {
+        jest.advanceTimersByTime(5000);
+      });
+
+      expect(sessionStorage.getItem(storageKey)).toBeNull();
+    });
+
+    it('saves when the predicate returns true', () => {
+      renderHook(() =>
+        useFormAutoSave({
+          storageKey,
+          data: { animalType: 'cattle', quantity: '3' },
+          interval: 1000,
+          shouldSave: (d) => d.quantity.length > 0,
+        })
+      );
+
+      act(() => {
+        jest.advanceTimersByTime(1000);
+      });
+
+      expect(JSON.parse(sessionStorage.getItem(storageKey)!).data.quantity).toBe('3');
     });
   });
 

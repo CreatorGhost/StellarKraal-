@@ -24,7 +24,15 @@ interface Props {
   onCardClick: (id: string) => void;
   onAddCollateral?: () => void;
   onBatchDelete?: (ids: string[]) => Promise<void>;
+  /**
+   * Number of skeleton cards shown while `loading` is true. Values below
+   * MIN_SKELETON_CARDS are raised to it so the grid never looks empty.
+   */
+  skeletonCount?: number;
 }
+
+/** Minimum number of skeleton cards rendered while collateral is loading. */
+export const MIN_SKELETON_CARDS = 3;
 
 
 /** Page size options specific to the collateral grid (cards-per-page). */
@@ -38,6 +46,7 @@ export default function CollateralGrid({
   onCardClick,
   onAddCollateral,
   onBatchDelete,
+  skeletonCount = MIN_SKELETON_CARDS,
 }: Props) {
   const router = useRouter();
   const pathname = usePathname();
@@ -207,11 +216,18 @@ export default function CollateralGrid({
   cardRefs.current = cardRefs.current.slice(0, pageCollaterals.length);
 
   if (loading) {
+    const count = Math.max(MIN_SKELETON_CARDS, Math.floor(skeletonCount) || 0);
     return (
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {[...Array(3)].map((_, i) => (
-          <SkeletonCollateralCard key={i} />
-        ))}
+      <div role="status" aria-busy="true" aria-live="polite">
+        <span className="sr-only">Loading collateral…</span>
+        <div
+          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"
+          data-testid="collateral-grid-skeleton"
+        >
+          {Array.from({ length: count }, (_, i) => (
+            <SkeletonCollateralCard key={i} decorative />
+          ))}
+        </div>
       </div>
     );
   }
@@ -284,8 +300,12 @@ export default function CollateralGrid({
         </div>
       )}
 
-      {/* Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      {/* Grid — fades in when it replaces the loading skeleton (motion is
+          disabled for prefers-reduced-motion in globals.css). */}
+      <div
+        className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 animate-fade-slide-in"
+        data-testid="collateral-grid"
+      >
         {collaterals.map((collateral, i) => {
           const usdValue = (collateral.appraised_value / 1e7) * 0.12;
           const healthFactorBps = collateral.health_factor_bps;

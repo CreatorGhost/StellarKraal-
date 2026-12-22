@@ -23,7 +23,7 @@ import React, {
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-export type Locale = "en" | "sw";
+export type Locale = "en" | "sw" | "zu";
 
 export interface I18nContextValue {
   locale: Locale;
@@ -33,7 +33,7 @@ export interface I18nContextValue {
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-export const SUPPORTED_LOCALES: Locale[] = ["en", "sw"];
+export const SUPPORTED_LOCALES: Locale[] = ["en", "sw", "zu"];
 export const DEFAULT_LOCALE: Locale = "en";
 const COOKIE_NAME = "stellarkraal_locale";
 

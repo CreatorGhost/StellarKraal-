@@ -361,34 +361,15 @@ export default function DataTable<T extends object>({
                     aria-sort={ariaSort}
                     className={cn(
                       'whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-brown-600 dark:text-cream-200',
-                      sortable && 'cursor-pointer hover:bg-brown/5 dark:hover:bg-cream/5',
                       column.className
                     )}
-                    onClick={sortable ? () => handleSort(column.key) : undefined}
-                    onKeyDown={
-                      sortable
-                        ? (event) => {
-                            if (
-                              event.target === event.currentTarget &&
-                              (event.key === 'Enter' || event.key === ' ')
-                            ) {
-                              event.preventDefault();
-                              handleSort(column.key);
-                            }
-                          }
-                        : undefined
-                    }
-                    tabIndex={sortable ? 0 : undefined}
                   >
                     {sortable ? (
                       <button
                         type="button"
-                        className="inline-flex items-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+                        className="inline-flex cursor-pointer items-center rounded hover:bg-brown/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold dark:hover:bg-cream/5"
                         aria-label={`Sort by ${column.label}${isSorted ? `, currently ${activeSort.direction === 'asc' ? 'ascending' : 'descending'}` : ''}`}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          handleSort(column.key);
-                        }}
+                        onClick={() => handleSort(column.key)}
                       >
                         {column.label}
                         <SortIcon direction={isSorted ? activeSort.direction : null} />

@@ -18,6 +18,7 @@ import { useToast } from "@/components/toast";
 import { useNetworkMismatch } from "@/hooks/useNetworkMismatch";
 import { useTransactionStatus } from "@/hooks/useTransactionStatus";
 import TransactionProgress from "@/components/TransactionProgress";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 
 interface Props {
   walletAddress: string;
@@ -81,7 +82,6 @@ export default function RepayPanel({ walletAddress, initialLoanId, initialAmount
     healthFactor: number | null;
   }>({ outstanding: null, minimumRepayment: null, healthFactor: null });
   const [loadingDetails, setLoadingDetails] = useState(false);
-=======
   /**
    * `submitting` tracks whether a repayment request is in-flight.
    *
@@ -97,6 +97,18 @@ export default function RepayPanel({ walletAddress, initialLoanId, initialAmount
   const toast = useToast();
   const networkMismatch = useNetworkMismatch(walletAddress);
   const mainButtonRef = useRef<HTMLButtonElement>(null);
+  const confirmDialogRef = useRef<HTMLDivElement>(null);
+  const confirmHeadingRef = useRef<HTMLHeadingElement>(null);
+
+  // Trap focus inside the confirmation dialog and restore it to the trigger
+  // ("Review repayment") on close — Issue #1735.
+  useDialogFocus({
+    isOpen: confirming,
+    containerRef: confirmDialogRef,
+    headingRef: confirmHeadingRef,
+    triggerRef: mainButtonRef,
+    onEscape: () => setConfirming(false),
+  });
 
   // Fetch outstanding balance, minimum repayment and current health factor
   // whenever the loan ID changes so the preview can be computed live.
@@ -419,13 +431,19 @@ export default function RepayPanel({ walletAddress, initialLoanId, initialAmount
       {/* Confirmation step — summarizes amount, new health factor and fee */}
       {confirming && (
         <div
+          ref={confirmDialogRef}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="repay-confirm-title"
         >
           <div className={`w-full max-w-sm rounded-2xl p-5 space-y-4 bg-white dark:bg-[#1A1005] ${colors.text.primary}`}>
-            <h3 id="repay-confirm-title" className="text-lg font-semibold">
+            <h3
+              id="repay-confirm-title"
+              ref={confirmHeadingRef}
+              tabIndex={-1}
+              className="text-lg font-semibold"
+            >
               Confirm repayment
             </h3>
             <dl className="space-y-2 text-sm">

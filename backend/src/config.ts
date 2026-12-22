@@ -30,6 +30,11 @@ const envSchema = z.object({
     .string()
     .min(32, 'WEBHOOK_SECRET must be at least 32 characters')
     .optional(),
+  /** Previous webhook secret accepted during a rotation grace period. */
+  WEBHOOK_SECRET_PREVIOUS: z
+    .string()
+    .min(16, 'WEBHOOK_SECRET_PREVIOUS must be at least 16 characters')
+    .optional(),
   // Admin key for webhook admin endpoints
   ADMIN_API_KEY: z.string().min(8, 'ADMIN_API_KEY must be at least 8 characters').optional(),
   // Connection pool size
@@ -147,9 +152,25 @@ const envSchema = z.object({
   LOG_MAX_FILES: z.string().regex(/^\d+$/, 'LOG_MAX_FILES must be a number').default('7'),
   // Log rotation: maximum size of a single log file before rotation (e.g., "10m")
   LOG_MAX_SIZE: z.string().default('10m'),
+  // When "true", logs are emitted as JSON to stdout only (no local rotating files).
+  // Intended for production deployments shipping logs to a central collector (Loki/CloudWatch).
+  LOG_SHIPPING: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
   /** Optional bearer token protecting the Prometheus `/metrics` endpoint.
    *  When unset, `/metrics` remains unauthenticated (dev/local only). */
   METRICS_TOKEN: z.string().optional(),
+  /**
+   * Queries taking longer than this many milliseconds are logged as slow
+   * queries and counted in the `db_slow_queries_total` metric.
+   * @default 500
+   */
+  SLOW_QUERY_MS: z
+    .string()
+    .regex(/^\d+$/, 'SLOW_QUERY_MS must be a number')
+    .default('500')
+    .transform((v) => parseInt(v, 10)),
   // Optional PostgreSQL connection URL; falls back to SQLite when unset.
   DATABASE_URL: z
     .string()

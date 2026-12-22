@@ -298,6 +298,7 @@ These variables control the application logger. All are optional with safe defau
 | `LOG_LEVEL` | `info` | Minimum log severity to emit: `debug`, `info`, `warn`, or `error`. Use `debug` when troubleshooting; keep `info` or higher in production to reduce noise. |
 | `LOG_MAX_SIZE` | `10m` | Maximum size of a single log file before rotation (e.g., `10m`, `100m`). |
 | `LOG_MAX_FILES` | `7` | Number of rotated log files to retain before the oldest is deleted. A value of `7` gives 7-day retention for daily rotation. |
+| `LOG_SHIPPING` | `false` | When `true`, logs are emitted as JSON to stdout only and no local rotating files are written. Use in production when shipping to a central collector (Loki/CloudWatch). See [Log Shipping](../log-shipping.md). |
 
 ### `METRICS_TOKEN`
 
@@ -511,6 +512,7 @@ Staging frontend URL used to configure CORS on the staging backend. Overrides `F
 | `LOG_LEVEL` | Backend | No | `info` |
 | `LOG_MAX_SIZE` | Backend | No | `10m` |
 | `LOG_MAX_FILES` | Backend | No | `7` |
+| `LOG_SHIPPING` | Backend | No | `false` |
 | `METRICS_TOKEN` | Backend | Prod recommended | — |
 | `DATABASE_URL` | Backend | Prod only | — (SQLite) |
 | `SLACK_WEBHOOK_URL` | Alerting | No | — |

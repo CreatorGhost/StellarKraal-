@@ -1,0 +1,136 @@
+###############################################################################
+# .github/workflows/terraform-drift.yml
+#
+# Nightly Terraform drift detection (issue #1757).
+#
+# Runs `terraform plan -detailed-exitcode` against each environment workspace
+# and opens a GitHub issue when the plan reports drift (exit code 2).
+#
+# Required GitHub Secrets:
+#   AWS_ROLE_TO_ASSUME — ARN of the IAM role assumed via OIDC
+#
+# Required GitHub Variables:
+#   TF_STATE_BUCKET — name of the S3 state bucket
+#   AWS_REGION      — AWS region (e.g. us-east-1)
+###############################################################################
+
+name: "Terraform Drift Detection"
+
+on:
+  schedule:
+    # Nightly at 03:00 UTC
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  id-token: write   # Required for OIDC AWS authentication
+  contents: read
+  issues: write     # Required to open drift issues
+
+env:
+  TF_VERSION: "1.8.3"
+  WORKING_DIR: "infrastructure"
+  AWS_REGION: ${{ vars.AWS_REGION }}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  drift:
+    name: "Drift (${{ matrix.workspace }})"
+    runs-on: ubuntu-24.04
+
+    strategy:
+      fail-fast: false
+      matrix:
+        workspace: [staging, production]
+
+    environment: ${{ matrix.workspace }}
+
+    defaults:
+      run:
+        working-directory: ${{ env.WORKING_DIR }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: GitHubActions-TF-Drift-${{ matrix.workspace }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Terraform Init
+        run: |
+          terraform init \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="region=${{ env.AWS_REGION }}" \
+            -input=false
+
+      - name: Select Terraform Workspace
+        run: |
+          terraform workspace select ${{ matrix.workspace }} \
+            || terraform workspace new ${{ matrix.workspace }}
+
+      # Exit codes: 0 = no drift, 2 = drift detected, 1 = error.
+      - name: Terraform Plan (detailed exit code)
+        id: plan
+        run: |
+          set +e
+          terraform plan \
+            -var-file="envs/${{ matrix.workspace }}.tfvars" \
+            -detailed-exitcode \
+            -no-color \
+            -input=false | tee plan.txt
+          code=${PIPESTATUS[0]}
+          echo "exitcode=$code" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Open issue on drift
+        if: steps.plan.outputs.exitcode == '2'
+        uses: actions/github-script@v7
+        env:
+          PLAN: ${{ steps.plan.outputs.stdout }}
+        with:
+          script: |
+            const workspace = '${{ matrix.workspace }}';
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const title = `Terraform drift detected in \`${workspace}\` (${new Date().toISOString().slice(0, 10)})`;
+            const output = process.env.PLAN || '';
+            const body = [
+              `Nightly \`terraform plan -detailed-exitcode\` detected drift in the \`${workspace}\` workspace.`,
+              '',
+              `- Workflow run: ${runUrl}`,
+              `- Workspace: \`${workspace}\``,
+              '',
+              '<details><summary>Show Plan Output</summary>',
+              '',
+              '```hcl',
+              output.length > 60000 ? output.slice(0, 60000) + '\n... (truncated)' : output,
+              '```',
+              '</details>',
+              '',
+              'Reconcile the drift by applying the configuration or reverting the out-of-band change.',
+            ].join('\n');
+
+            await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title,
+              body,
+              labels: ['drift', 'terraform', 'infrastructure'],
+            });
+
+      - name: Fail on plan error
+        if: steps.plan.outputs.exitcode == '1'
+        run: |
+          echo "terraform plan failed with an error"
+          exit 1

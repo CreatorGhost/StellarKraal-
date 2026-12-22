@@ -1,0 +1,14 @@
+{
+  "request_loan": {
+    "cpu_instructions": 100000000,
+    "memory_bytes": 100000000
+  },
+  "repay_loan": {
+    "cpu_instructions": 100000000,
+    "memory_bytes": 100000000
+  },
+  "liquidate": {
+    "cpu_instructions": 100000000,
+    "memory_bytes": 100000000
+  }
+}

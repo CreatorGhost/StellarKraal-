@@ -347,7 +347,7 @@ cargo test test_register_collateral
 ```
 
 All tests must pass before opening a PR. CI runs `cargo test` via
-`.github/workflows/rust-ci.yml`.
+`.github/workflows/contracts-ci.yml`.
 
 ### Building the WASM
 

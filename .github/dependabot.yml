@@ -76,6 +76,11 @@ updates:
       github-actions:
         patterns:
           - "*"
+    # Actions are pinned to full commit SHAs; Dependabot rewrites the SHA and
+    # keeps the trailing `# vX.Y.Z` comment in sync.
+    commit-message:
+      prefix: "ci"
+      include: "scope"
     reviewers:
       - "teslims2"
     labels:

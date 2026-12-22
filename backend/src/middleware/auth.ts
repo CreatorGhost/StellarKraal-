@@ -28,6 +28,8 @@ import { getProfile, updateProfile, getUserRole } from '../db/store';
 import { insertRefreshToken, rotateRefreshToken, _clearRefreshTokens } from '../db/refreshTokens';
 import { hashRefreshToken, revokeToken, isTokenBlocked } from '../utils/tokenBlocklist';
 import { asyncHandler } from '../utils/asyncHandler';
+import { validate, ValidatedRequest } from './validate';
+import { loginSchema } from '../validators/requestSchemas';
 import logger from '../utils/logger';
 
 // ── Config ────────────────────────────────────────────────────────────────────
@@ -304,17 +306,11 @@ authRouter.get('/challenge', (_req: Request, res: Response) => {
  *       '401':
  *         $ref: '#/components/responses/Unauthorized'
  */
-authRouter.post('/login', asyncHandler(async (req: Request, res: Response) => {
-  const { walletAddress, signedChallenge } = req.body as {
-    walletAddress?: string;
-    signedChallenge?: { nonce?: string; signature?: string };
-  };
-
-  if (!walletAddress || !signedChallenge?.nonce || !signedChallenge?.signature) {
-    return res.status(400).json({
-      error: 'walletAddress and signedChallenge (with nonce and signature) are required',
-    });
-  }
+authRouter.post(
+  '/login',
+  validate(loginSchema, { errorShape: 'issues' }),
+  asyncHandler(async (req: ValidatedRequest<typeof loginSchema>, res: Response) => {
+  const { walletAddress, signedChallenge } = req.body;
 
   const { nonce, signature } = signedChallenge;
 
@@ -342,7 +338,8 @@ authRouter.post('/login', asyncHandler(async (req: Request, res: Response) => {
   const { accessToken, rawRefresh, expiresIn } = await issueTokens(walletAddress);
   setRefreshCookie(res, rawRefresh);
   res.json({ accessToken, refreshToken: rawRefresh, expiresIn });
-}));
+  })
+);
 
 /**
  * @openapi

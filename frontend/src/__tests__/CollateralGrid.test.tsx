@@ -35,6 +35,77 @@ describe('CollateralGrid', () => {
       expect(pulseCards.length).toBeGreaterThan(0);
     });
 
+    it('renders at least three skeleton cards by default (#521)', () => {
+      render(<CollateralGrid collaterals={[]} loading={true} onCardClick={jest.fn()} />);
+      expect(screen.getAllByTestId('skeleton-collateral-card')).toHaveLength(3);
+    });
+
+    it('never renders fewer than three skeleton cards', () => {
+      render(
+        <CollateralGrid collaterals={[]} loading={true} skeletonCount={1} onCardClick={jest.fn()} />
+      );
+      expect(screen.getAllByTestId('skeleton-collateral-card')).toHaveLength(3);
+    });
+
+    it('renders the requested number of skeleton cards above the minimum', () => {
+      render(
+        <CollateralGrid collaterals={[]} loading={true} skeletonCount={6} onCardClick={jest.fn()} />
+      );
+      expect(screen.getAllByTestId('skeleton-collateral-card')).toHaveLength(6);
+    });
+
+    it('lays skeletons out in the same grid as the real cards', () => {
+      const { rerender } = render(
+        <CollateralGrid collaterals={[]} loading={true} onCardClick={jest.fn()} />
+      );
+      const layout = (el: HTMLElement) =>
+        el.className
+          .split(/\s+/)
+          .filter((c) => /^(grid|grid-cols-\d|md:grid-cols-\d|lg:grid-cols-\d|gap-\d)$/.test(c))
+          .sort();
+      // Read the classes now: React may reuse this DOM node after rerender.
+      const skeletonLayout = layout(screen.getByTestId('collateral-grid-skeleton'));
+
+      rerender(
+        <CollateralGrid collaterals={mockCollateral} loading={false} onCardClick={jest.fn()} />
+      );
+
+      expect(skeletonLayout).toEqual(layout(screen.getByTestId('collateral-grid')));
+      expect(skeletonLayout).toContain('grid');
+    });
+
+    it('pulses each skeleton card with animate-pulse', () => {
+      render(<CollateralGrid collaterals={[]} loading={true} onCardClick={jest.fn()} />);
+      for (const card of screen.getAllByTestId('skeleton-collateral-card')) {
+        expect(card).toHaveClass('animate-pulse');
+      }
+    });
+
+    it('announces loading once via a busy status region', () => {
+      render(<CollateralGrid collaterals={[]} loading={true} onCardClick={jest.fn()} />);
+      const status = screen.getByRole('status');
+      expect(status).toHaveAttribute('aria-busy', 'true');
+      expect(status).toHaveTextContent('Loading collateral…');
+      // Individual skeleton cards are hidden from assistive technology.
+      expect(screen.queryAllByLabelText('Loading collateral')).toHaveLength(0);
+    });
+
+    it('replaces the skeleton with a fading-in grid when data arrives', () => {
+      const { rerender } = render(
+        <CollateralGrid collaterals={[]} loading={true} onCardClick={jest.fn()} />
+      );
+      expect(screen.getAllByTestId('skeleton-collateral-card').length).toBeGreaterThan(0);
+
+      rerender(
+        <CollateralGrid collaterals={mockCollateral} loading={false} onCardClick={jest.fn()} />
+      );
+
+      expect(screen.queryByTestId('skeleton-collateral-card')).toBeNull();
+      expect(screen.queryByRole('status')).toBeNull();
+      expect(screen.getByTestId('collateral-grid')).toHaveClass('animate-fade-slide-in');
+      expect(screen.getByText('cattle')).toBeTruthy();
+    });
+
     it('does not render collateral data while loading', () => {
       render(
         <CollateralGrid collaterals={mockCollateral} loading={true} onCardClick={jest.fn()} />

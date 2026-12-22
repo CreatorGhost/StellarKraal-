@@ -70,8 +70,7 @@ export const Disabled: Story = {
   parameters: {
     docs: {
       description: {
-        story:
-          'Disabled buttons apply opacity-50, cursor-not-allowed, and aria-disabled.',
+        story: 'Disabled buttons apply opacity-50, cursor-not-allowed, and aria-disabled.',
       },
     },
   },
@@ -103,4 +102,15 @@ export const Large: Story = {
 
 export const FullWidth: Story = {
   args: { fullWidth: true, children: 'Full Width' },
+};
+
+export const DarkMode: Story = {
+  render: () => (
+    <div className="dark space-y-4 rounded-2xl bg-brown-900 p-6">
+      <Button variant="primary">Primary</Button>
+      <Button variant="secondary">Secondary</Button>
+      <Button variant="ghost">Ghost</Button>
+      <Button variant="danger">Danger</Button>
+    </div>
+  ),
 };

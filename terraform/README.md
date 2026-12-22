@@ -1,6 +1,11 @@
-# Terraform — Infrastructure as Code
+# Terraform — Infrastructure as Code (DEPRECATED)
 
-This directory contains the Terraform configuration for all StellarKraal AWS
+> **Deprecated — issue #1758.** `infrastructure/` is now the single IaC root.
+> Do not add resources here. See
+> [`docs/infrastructure-terraform-consolidation.md`](../docs/infrastructure-terraform-consolidation.md)
+> for the target layout and the state migration procedure.
+
+This directory contains the legacy Terraform configuration for StellarKraal AWS
 infrastructure. State is stored remotely in S3 with DynamoDB state locking so
 that the whole team can apply infrastructure changes safely and collaboratively.
 

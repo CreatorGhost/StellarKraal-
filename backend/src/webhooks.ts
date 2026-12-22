@@ -1,13 +1,61 @@
 import crypto from "crypto";
 
+/** Known webhook event names. Subscriptions may only reference these. */
+export const WEBHOOK_EVENTS = [
+  "loan.approved",
+  "loan.activated",
+  "loan.repaid",
+  "loan.liquidated",
+] as const;
+
+export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
+
 export interface WebhookRegistration {
   id: string;
   url: string;
   /** Per-webhook HMAC-SHA256 secret. Returned once on registration; store securely. */
   secret: string;
+  /**
+   * Previous secret kept during a rotation grace period. While set, deliveries
+   * are signed with both `secret` and `previousSecret` so receivers can migrate.
+   */
+  previousSecret?: string;
+  /** Unix epoch ms after which `previousSecret` is no longer accepted/sent. */
+  previousSecretExpiresAt?: number;
   createdAt: number;
   /** Whether payloads are encrypted with AES-256-GCM. Defaults to false. */
   encrypt: boolean;
+  /** Event types this subscriber wants to receive. Empty means all events. */
+  events: WebhookEvent[];
+}
+
+/**
+ * Validate a list of subscribed event names.
+ *
+ * @throws Error if any name is not a known webhook event.
+ */
+export function validateEventNames(events: unknown): WebhookEvent[] {
+  if (events === undefined || events === null) {
+    return [];
+  }
+  if (!Array.isArray(events)) {
+    throw new Error("events must be an array of event names");
+  }
+  const unknown = events.filter(
+    (e) => typeof e !== "string" || !(WEBHOOK_EVENTS as readonly string[]).includes(e)
+  );
+  if (unknown.length > 0) {
+    throw new Error(`Unknown webhook event(s): ${unknown.join(", ")}`);
+  }
+  return Array.from(new Set(events as WebhookEvent[]));
+}
+
+/**
+ * Returns true when a subscriber should receive the given event.
+ * An empty subscription list means the subscriber receives every event.
+ */
+export function isSubscribedToEvent(reg: WebhookRegistration, event: string): boolean {
+  return reg.events.length === 0 || reg.events.includes(event as WebhookEvent);
 }
 
 export interface DeliveryLog {
@@ -108,7 +156,7 @@ export function decryptPayload(
  * on every incoming delivery:
  *
  * ```
- * const expected = "sha256=" + createHmac("sha256", secret).update(rawBody).digest("hex");
+ * const expected = "sha256=" + createHmac("sha256", secret).update(`${timestamp}.${rawBody}`).digest("hex");
  * const trusted  = timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
  * ```
  *
@@ -116,7 +164,11 @@ export function decryptPayload(
  * @returns The registered webhook metadata including the one-time secret.
  * @throws Error if the URL is invalid or unsupported.
  */
-export function registerWebhook(url: string, encrypt = false): WebhookRegistration {
+export function registerWebhook(
+  url: string,
+  encrypt = false,
+  events: unknown = []
+): WebhookRegistration {
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -126,9 +178,17 @@ export function registerWebhook(url: string, encrypt = false): WebhookRegistrati
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
     throw new Error("Webhook URL must use http or https");
   }
+  const subscribedEvents = validateEventNames(events);
   const id = crypto.randomUUID();
   const secret = crypto.randomBytes(32).toString("hex");
-  const reg: WebhookRegistration = { id, url, secret, createdAt: Date.now(), encrypt };
+  const reg: WebhookRegistration = {
+    id,
+    url,
+    secret,
+    createdAt: Date.now(),
+    encrypt,
+    events: subscribedEvents,
+  };
   webhooks.set(id, reg);
   return reg;
 }
@@ -138,8 +198,92 @@ export function registerWebhook(url: string, encrypt = false): WebhookRegistrati
  *
  * @returns An array of registered webhook metadata (secret omitted for security).
  */
-export function getWebhooks(): Omit<WebhookRegistration, "secret">[] {
-  return Array.from(webhooks.values()).map(({ secret: _s, ...rest }) => rest);
+export function getWebhooks(): Omit<WebhookRegistration, "secret" | "previousSecret">[] {
+  return Array.from(webhooks.values()).map(
+    ({ secret: _s, previousSecret: _p, ...rest }) => rest
+  );
+}
+
+/** Default rotation grace period: 24 hours. */
+export const DEFAULT_SECRET_ROTATION_GRACE_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Rotate a webhook's signing secret.
+ *
+ * The current secret is retained as `previousSecret` for `graceMs` (default
+ * {@link DEFAULT_SECRET_ROTATION_GRACE_MS}) so receivers can migrate. During
+ * the grace period every delivery carries signatures from both secrets.
+ *
+ * @param id - Webhook ID.
+ * @param graceMs - Grace period in milliseconds for the old secret.
+ * @returns The updated registration (including the new secret).
+ * @throws Error if the webhook does not exist.
+ */
+export function rotateWebhookSecret(
+  id: string,
+  graceMs: number = DEFAULT_SECRET_ROTATION_GRACE_MS
+): WebhookRegistration {
+  const reg = webhooks.get(id);
+  if (!reg) {
+    throw new Error("Webhook not found");
+  }
+  reg.previousSecret = reg.secret;
+  reg.previousSecretExpiresAt = Date.now() + graceMs;
+  reg.secret = crypto.randomBytes(32).toString("hex");
+  return reg;
+}
+
+/**
+ * Returns the secrets that are currently valid for signing a webhook's
+ * deliveries: the current secret plus the previous secret while its grace
+ * period has not expired.
+ */
+export function activeSecrets(reg: WebhookRegistration, now: number = Date.now()): string[] {
+  const secrets = [reg.secret];
+  if (
+    reg.previousSecret &&
+    (reg.previousSecretExpiresAt === undefined || reg.previousSecretExpiresAt > now)
+  ) {
+    secrets.push(reg.previousSecret);
+  }
+  return secrets;
+}
+
+/**
+ * Verify a signature header value against a webhook's active secrets.
+ *
+ * Accepts a single `sha256=<hex>` value or a comma-separated list of values
+ * (as sent during rotation). Returns true if any value matches any active
+ * secret using a timing-safe comparison.
+ */
+export function verifyWebhookSignature(
+  reg: WebhookRegistration,
+  payload: string,
+  headerValue: string | undefined,
+  timestamp: number,
+  now: number = Date.now()
+): boolean {
+  if (!headerValue) {
+    return false;
+  }
+  const provided = headerValue
+    .split(",")
+    .map((v) => v.trim())
+    .filter(Boolean);
+  if (provided.length === 0) {
+    return false;
+  }
+  for (const secret of activeSecrets(reg, now)) {
+    const expected = sign(payload, secret, timestamp);
+    for (const candidate of provided) {
+      const a = Buffer.from(candidate);
+      const b = Buffer.from(expected);
+      if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 /**
@@ -164,12 +308,19 @@ export function getDeliveryLogs(): DeliveryLog[] {
 /**
  * Compute the HMAC-SHA256 signature for a webhook payload.
  *
- * @param payload - Raw JSON string to sign.
- * @param secret  - Per-webhook secret returned at registration time.
+ * The signed message is `${timestamp}.${payload}` so receivers can reject
+ * replayed deliveries by enforcing a timestamp tolerance (recommended 5 min).
+ *
+ * @param payload   - Raw JSON string to sign.
+ * @param secret    - Per-webhook secret returned at registration time.
+ * @param timestamp - Unix epoch milliseconds sent in `X-StellarKraal-Timestamp`.
  * @returns Signature string in the format `sha256=<hex>`.
  */
-function sign(payload: string, secret: string): string {
-  return "sha256=" + crypto.createHmac("sha256", secret).update(payload).digest("hex");
+function sign(payload: string, secret: string, timestamp: number): string {
+  return (
+    "sha256=" +
+    crypto.createHmac("sha256", secret).update(`${timestamp}.${payload}`).digest("hex")
+  );
 }
 
 /**
@@ -190,8 +341,13 @@ export function isWebhookSecretConfigured(): boolean {
  * `auth_tag` fields instead of a plain `payload`.
  *
  * Each delivery includes an `X-StellarKraal-Signature` header containing
- * `sha256=<hex>` computed with the per-webhook secret. Receivers should verify
- * this header before processing the payload (see {@link registerWebhook}).
+ * `sha256=<hex>` computed with the per-webhook secret over
+ * `${timestamp}.${body}`, plus an `X-StellarKraal-Timestamp` header carrying
+ * the Unix epoch milliseconds used in the signature. While a secret rotation
+ * is in its grace period the header carries both signatures, comma-separated
+ * (`sha256=<new>,sha256=<old>`). Receivers should verify the signature and
+ * reject deliveries whose timestamp is older than 5 minutes
+ * (see {@link registerWebhook}).
  *
  * Delivery requires `WEBHOOK_SECRET` to be configured. If it is unset or
  * empty, a warning is logged and no deliveries are scheduled.
@@ -209,10 +365,16 @@ export async function fireWebhooks(event: string, payload: object): Promise<void
     return;
   }
 
-  const body = JSON.stringify({ event, payload, timestamp: Date.now() });
+  const timestamp = Date.now();
+  const body = JSON.stringify({ event, payload, timestamp });
 
   for (const wh of webhooks.values()) {
-    const signature = sign(body, wh.secret);
+    if (!isSubscribedToEvent(wh, event)) {
+      continue;
+    }
+    const signature = activeSecrets(wh, timestamp)
+      .map((s) => sign(body, s, timestamp))
+      .join(",");
     const log: DeliveryLog = {
       webhookId: wh.id,
       event,
@@ -223,7 +385,7 @@ export async function fireWebhooks(event: string, payload: object): Promise<void
       deliveredAt: null,
     };
     deliveryLogs.push(log);
-    deliver(wh.url, body, signature, log);
+    deliver(wh.url, body, signature, timestamp, log);
   }
 }
 
@@ -231,6 +393,7 @@ async function deliver(
   url: string,
   body: string,
   signature: string,
+  timestamp: number,
   log: DeliveryLog,
   attempt = 0
 ): Promise<void> {
@@ -242,6 +405,7 @@ async function deliver(
       headers: {
         "Content-Type": "application/json",
         "X-StellarKraal-Signature": signature,
+        "X-StellarKraal-Timestamp": String(timestamp),
       },
       body,
     });
@@ -258,6 +422,6 @@ async function deliver(
 
   if (attempt + 1 < MAX_ATTEMPTS) {
     const delay = Math.pow(2, attempt) * 1000; // exponential backoff
-    setTimeout(() => deliver(url, body, signature, log, attempt + 1), delay);
+    setTimeout(() => deliver(url, body, signature, timestamp, log, attempt + 1), delay);
   }
 }

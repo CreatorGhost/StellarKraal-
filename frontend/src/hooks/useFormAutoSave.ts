@@ -18,6 +18,12 @@ interface AutoSaveOptions<T> {
    * `restoreSavedData()` will surface it. Defaults to 3_600_000 ms (1 hour).
    */
   expiryMs?: number;
+  /**
+   * Decides whether `data` is worth saving. Defaults to "any field is
+   * non-empty". Forms whose fields have non-empty defaults (e.g. a preselected
+   * dropdown) should pass a stricter check so untouched forms aren't saved.
+   */
+  shouldSave?: (data: T) => boolean;
 }
 
 interface SavedData<T> {
@@ -35,13 +41,67 @@ const DRAFT_SAVED_VISIBLE_MS = 3000;
 /** Default TTL: 1 hour in ms. */
 const DEFAULT_EXPIRY_MS = 3_600_000;
 
-function isExpired(parsed: { expiresAt?: number }, expiryMs?: number): boolean {
-  // If no expiryMs supplied, treat default as 1 hour
-  const ttl = expiryMs ?? DEFAULT_EXPIRY_MS;
-  if (!ttl) return false;
-  const expiresAt = parsed.expiresAt;
-  if (expiresAt === undefined || typeof expiresAt !== 'number' || isNaN(expiresAt)) return true;
-  return Date.now() > expiresAt;
+/**
+ * True when a saved draft must not be restored: it has no valid `expiresAt`,
+ * the expiry has passed, or `expiresAt` lies further in the future than one
+ * TTL from now (a tampered entry or one written with a longer TTL). This keeps
+ * the restore prompt limited to drafts saved within the last `expiryMs`.
+ */
+export function isDraftExpired(
+  parsed: { expiresAt?: unknown },
+  expiryMs: number = DEFAULT_EXPIRY_MS
+): boolean {
+  if (!expiryMs) return false;
+  const { expiresAt } = parsed;
+  if (typeof expiresAt !== 'number' || !Number.isFinite(expiresAt)) return true;
+  const now = Date.now();
+  return now > expiresAt || expiresAt - now > expiryMs;
+}
+
+function hasAnyValue<T extends object>(data: T): boolean {
+  return Object.values(data).some((value) => {
+    if (typeof value === 'string') return value.trim().length > 0;
+    if (typeof value === 'number') return true;
+    return Boolean(value);
+  });
+}
+
+/**
+ * Reads the draft stored under `storageKey`, removing it when it is expired
+ * or unreadable. Returns null when there is no usable draft.
+ */
+function readDraft<T>(storageKey: string, expiryMs: number): SavedData<T> | null {
+  const saved = sessionStorage.getItem(storageKey);
+  if (!saved) return null;
+  try {
+    const parsed = JSON.parse(saved) as SavedData<T>;
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      !('data' in parsed) ||
+      isDraftExpired(parsed, expiryMs)
+    ) {
+      sessionStorage.removeItem(storageKey);
+      return null;
+    }
+    return parsed;
+  } catch {
+    sessionStorage.removeItem(storageKey);
+    return null;
+  }
+}
+
+/**
+ * Earlier versions persisted drafts (including the wallet address) to
+ * localStorage with no expiry (#493). Remove any such leftover entry so it
+ * doesn't outlive the browser session.
+ */
+function removeLegacyLocalDraft(storageKey: string): void {
+  try {
+    localStorage.removeItem(storageKey);
+  } catch {
+    // Storage may be unavailable (privacy mode, disabled cookies) — nothing to clean.
+  }
 }
 
 export function useFormAutoSave<T extends object>({
@@ -49,8 +109,10 @@ export function useFormAutoSave<T extends object>({
   data,
   enabled = true,
   interval = 5000,
-  walletAddress,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  walletAddress: _walletAddress,
   expiryMs = DEFAULT_EXPIRY_MS,
+  shouldSave = hasAnyValue,
 }: AutoSaveOptions<T>) {
   const [lastSaved, setLastSaved] = useState<Date | null>(null);
   const [hasSavedData, setHasSavedData] = useState(false);
@@ -60,34 +122,21 @@ export function useFormAutoSave<T extends object>({
   // Ref to hold the debounce timer ID so we can cancel it on re-runs.
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Check for saved data on mount
+  // Keep the latest predicate in a ref so an inline function doesn't restart
+  // the save interval on every render.
+  const shouldSaveRef = useRef(shouldSave);
+  shouldSaveRef.current = shouldSave;
+
+  // Check for saved data on mount; drop expired drafts and legacy copies.
   useEffect(() => {
-    const saved = sessionStorage.getItem(storageKey);
-    if (saved) {
-      try {
-        const parsed: SavedData<T> = JSON.parse(saved);
-        if (isExpired(parsed, expiryMs)) {
-          sessionStorage.removeItem(storageKey);
-        } else {
-          setHasSavedData(true);
-        }
-      } catch {
-        // Invalid saved data — ignore
-      }
-    }
+    removeLegacyLocalDraft(storageKey);
+    setHasSavedData(readDraft<T>(storageKey, expiryMs) !== null);
   }, [storageKey, expiryMs]);
 
   // Auto-save on interval
   useEffect(() => {
     if (!enabled) return;
-
-    const hasData = Object.values(data).some((value) => {
-      if (typeof value === 'string') return value.trim().length > 0;
-      if (typeof value === 'number') return true;
-      return Boolean(value);
-    });
-
-    if (!hasData) return;
+    if (!shouldSaveRef.current(data)) return;
 
     const interval_id = setInterval(() => {
       const saveData: SavedData<T> = {
@@ -105,14 +154,7 @@ export function useFormAutoSave<T extends object>({
   // shows 1 s after the last change to `data`.
   useEffect(() => {
     if (!enabled) return;
-
-    const hasData = Object.values(data).some((value) => {
-      if (typeof value === 'string') return value.trim().length > 0;
-      if (typeof value === 'number') return true;
-      return Boolean(value);
-    });
-
-    if (!hasData) return;
+    if (!shouldSaveRef.current(data)) return;
 
     // Cancel any pending debounce from a previous render
     if (debounceTimerRef.current !== null) {
@@ -144,21 +186,16 @@ export function useFormAutoSave<T extends object>({
   }, [draftSaved]);
 
   const restoreSavedData = (): T | null => {
-    const saved = sessionStorage.getItem(storageKey);
-    if (!saved) return null;
+    // Re-check expiry at click time: the prompt may have been open for a while.
+    const draft = readDraft<T>(storageKey, expiryMs);
+    setHasSavedData(false);
+    return draft ? draft.data : null;
+  };
 
-    try {
-      const parsed: SavedData<T> = JSON.parse(saved);
-      if (isExpired(parsed, expiryMs)) {
-        sessionStorage.removeItem(storageKey);
-        setHasSavedData(false);
-        return null;
-      }
-      setHasSavedData(false);
-      return parsed.data;
-    } catch {
-      return null;
-    }
+  /** Hide the restore prompt and discard the stored draft. */
+  const dismissSavedData = () => {
+    sessionStorage.removeItem(storageKey);
+    setHasSavedData(false);
   };
 
   const clearSavedData = () => {
@@ -173,6 +210,7 @@ export function useFormAutoSave<T extends object>({
     hasSavedData,
     draftSaved,
     restoreSavedData,
+    dismissSavedData,
     clearSavedData,
   };
 }

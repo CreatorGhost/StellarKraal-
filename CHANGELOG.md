@@ -11,17 +11,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Documented the contract storage layout (instance, persistent, temporary keys) and TTL strategy in `docs/contracts/storage.md` ([#1764](https://github.com/Mystery-CLI/StellarKraal-/issues/1764)).
+- Nightly Terraform drift detection workflow that opens an issue when infrastructure drift is detected ([#1757](https://github.com/Mystery-CLI/StellarKraal-/issues/1757)).
+- Swahili (`sw`) and Zulu (`zu`) language options in the language switcher ([#1732](https://github.com/Mystery-CLI/StellarKraal-/issues/1732)).
+- Frontend CI now enforces a gzipped client JS bundle size budget and fails the build when it is exceeded ([#1725](https://github.com/teslims2/StellarKraal-/issues/1725)).
+- Production logs are emitted as JSON to stdout for central collection (Loki/CloudWatch), with `LOG_SHIPPING` to disable local rotating files ([#1761](https://github.com/Mystery-CLI/StellarKraal-/issues/1761)).
+- Contract storage-size budget test that records `env.budget()` for `request_loan`, `repay_loan` and `liquidate` and fails CI when any measurement exceeds its stored baseline by more than 10% ([#1651](https://github.com/teslims2/StellarKraal-/issues/1651)).
+- Slow database queries exceeding `SLOW_QUERY_MS` are now logged with a parameterized statement and counted in the `db_slow_queries_total` metric ([#1695](https://github.com/Mystery-CLI/StellarKraal-/issues/1695)).
+- Horizon account lookups are now cached per account for 5 seconds, with an opt-out for post-transaction reads ([#1694](https://github.com/Mystery-CLI/StellarKraal-/issues/1694)).
 - A responsive dashboard metrics strip for active loans, total collateral value, and at-risk loans, with links to the corresponding detail views ([#1433](https://github.com/Mystery-CLI/StellarKraal-/issues/1433)).
 - A `repay_sequence` fuzz target covering loan repayment and extension sequencing, with a seed corpus and CI matrix entry ([#1648](https://github.com/teslims2/StellarKraal-/issues/1648)).
+- Webhook subscribers can now choose which event types they receive; unsubscribed events are skipped and unknown event names are rejected at registration ([#1678](https://github.com/teslims2/StellarKraal-/issues/1678)).
+- Contract CI now reports the optimized WASM size of each contract build and fails when a binary exceeds the configured size limit ([#1752](https://github.com/Mystery-CLI/StellarKraal-/issues/1752)).
 
 ### Changed
 - Replaced the phone-width hamburger navigation with four keyboard-accessible bottom tabs and iOS safe-area spacing ([#1088](https://github.com/Mystery-CLI/StellarKraal-/issues/1088)).
 - Standardized release notes on Keep a Changelog categories and configured release-please to group Conventional Commit types ([#1435](https://github.com/Mystery-CLI/StellarKraal-/issues/1435)).
+- Merged the uptime monitoring and static status page workflows into a single `uptime.yml` workflow that runs a matrix of targets ([#1748](https://github.com/teslims2/StellarKraal-/issues/1748)).
 
 ### Fixed
+- Sortable DataTable column headers are now keyboard-accessible buttons with `aria-sort`, toggling sort with Enter or Space ([#1734](https://github.com/Mystery-CLI/StellarKraal-/issues/1734)).
 - Dashboard portfolio data now uses the borrower-scoped aggregate endpoint, and owner collateral loading uses the supported owner filter.
+- Updating the loan-to-value ratio or liquidation threshold now rejects configurations where LTV is not strictly below the liquidation threshold, returning `InvalidRiskParams` ([#1631](https://github.com/Mystery-CLI/StellarKraal-/issues/1631)).
+- Loan extension requests are now rejected for past-due loans, returning `LoanPastDue` ([#1643](https://github.com/Mystery-CLI/StellarKraal-/issues/1643)).
 
 ### Security
+- Webhook secrets can now be rotated with a grace period: deliveries carry both old and new signatures while rotation is in progress ([#1677](https://github.com/teslims2/StellarKraal-/issues/1677)).
+- Webhook deliveries now sign `timestamp.body` and send an `X-StellarKraal-Timestamp` header so receivers can reject replayed payloads ([#1676](https://github.com/teslims2/StellarKraal-/issues/1676)).
+- Contract CI now runs `cargo deny check` against a committed `deny.toml` license allowlist, validating Rust dependency licenses and vulnerabilities ([#1754](https://github.com/teslims2/StellarKraal-/issues/1754)).
 - Configured Helmet with a restrictive Content-Security-Policy, clickjacking and MIME-sniffing protections, production-only one-year HSTS, and removal of server fingerprinting headers ([#1434](https://github.com/Mystery-CLI/StellarKraal-/issues/1434)).
 
 ## [1.0.0] - 2024-01-15

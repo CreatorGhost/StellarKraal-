@@ -6,7 +6,7 @@ staging) instead of the contract in isolation.
 
 ## Prerequisites
 
-- A deployed target environment (staging URL) — see `STAGING.md`.
+- A deployed target environment (staging URL) — see [docs/deployment/staging-deployment.md](../deployment/staging-deployment.md).
 - A load testing tool such as [k6](https://k6.io/) or [Artillery](https://www.artillery.io/).
   Install it locally per that tool's own docs; do not add it as a project dependency.
 - Valid staging credentials/test accounts that will not affect production data.
@@ -24,7 +24,7 @@ staging) instead of the contract in isolation.
 k6 run --vus 20 --duration 30s load-test.js
 ```
 
-Where `load-test.js` targets the staging base URL (from `STAGING.md`) and exercises the
+Where `load-test.js` targets the staging base URL (from [docs/deployment/staging-deployment.md](../deployment/staging-deployment.md)) and exercises the
 endpoints you want to measure, e.g.:
 
 ```js

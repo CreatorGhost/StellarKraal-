@@ -269,11 +269,12 @@ describe("HMAC-SHA256 signature — known vectors", () => {
     const [, options] = fetchMock.mock.calls[0];
     const sentBody: string = options.body;
     const sentSig: string = options.headers["X-StellarKraal-Signature"];
+    const sentTimestamp: string = options.headers["X-StellarKraal-Timestamp"];
 
-    // The sent signature must match what we compute from the actual body + secret
+    // The signature covers `${timestamp}.${body}`, keyed by the per-webhook secret
     const expected =
       "sha256=" +
-      crypto.createHmac("sha256", reg.secret).update(sentBody).digest("hex");
+      crypto.createHmac("sha256", reg.secret).update(`${sentTimestamp}.${sentBody}`).digest("hex");
     expect(sentSig).toBe(expected);
   });
 
@@ -339,10 +340,11 @@ describe("HMAC-SHA256 signature — known vectors", () => {
       const url: string = call[0];
       const body: string = call[1].body;
       const sig: string = call[1].headers["X-StellarKraal-Signature"];
+      const timestamp: string = call[1].headers["X-StellarKraal-Timestamp"];
       const reg = url.includes("subscriber-a") ? reg1 : reg2;
       const expected =
         "sha256=" +
-        crypto.createHmac("sha256", reg.secret).update(body).digest("hex");
+        crypto.createHmac("sha256", reg.secret).update(`${timestamp}.${body}`).digest("hex");
       expect(sig).toBe(expected);
     }
   });

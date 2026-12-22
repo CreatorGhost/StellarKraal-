@@ -1,27 +1,108 @@
-name: Deploy with Blue-Green Strategy
+name: Deploy
 
+# Single reusable deploy workflow (issue #1746). Consolidates the former
+# deploy.yml, deploy-staging.yml and deploy-production.yml into one
+# workflow that takes an `environment` input.
+#
+# Callers:
+#   - .github/workflows/deploy-staging.yml    (push to main → staging)
+#   - .github/workflows/deploy-production.yml (after staging → production)
+#
+# Concurrency (issue #1502): group runs by environment/ref. Production and
+# staging deploys are NEVER cancelled (cancel-in-progress: false) to prevent
+# partial ECS deploys — a queued run waits for the in-progress one to finish.
 on:
-  push:
-    branches:
-      - main
+  workflow_call:
+    inputs:
+      environment:
+        description: 'Target environment (staging or production)'
+        required: true
+        type: string
+      image_digest:
+        description: 'Immutable GHCR digest to deploy (sha256:...). Resolved from the main tag when omitted.'
+        required: false
+        type: string
+        default: ''
+    secrets:
+      AWS_DEPLOY_ROLE_ARN:
+        required: true
+      SLACK_WEBHOOK_URL:
+        required: false
 
-# Concurrency (issue #1502): group runs by branch/ref. Production/staging
-# deploys and Terraform applies are NEVER cancelled (cancel-in-progress:
-# false) to prevent partial ECS deploys or partial infrastructure applies
-# — a queued run waits for the in-progress one to finish instead.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: deploy-${{ inputs.environment }}-${{ github.ref }}
   cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
     permissions:
       contents: read
-      # Lets the job mint a GitHub OIDC token for cosign keyless signing.
+      packages: read
       id-token: write
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
+      ECS_SERVICE: ${{ inputs.environment == 'production' && (vars.ECS_PRODUCTION_SERVICE || vars.ECS_SERVICE) || vars.ECS_SERVICE }}
+      ECS_TASK_DEFINITION: ${{ inputs.environment == 'production' && (vars.ECS_PRODUCTION_TASK_DEFINITION || vars.ECS_TASK_DEFINITION) || vars.ECS_TASK_DEFINITION }}
+      CONTAINER_NAME: ${{ vars.ECS_CONTAINER_NAME }}
+      BACKEND_IMAGE: ghcr.io/${{ github.repository_owner }}/stellarkraal-backend
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - name: Resolve image digest
+        id: image
+        env:
+          REQUESTED_DIGEST: ${{ inputs.image_digest }}
+        run: |
+          set -euo pipefail
+          digest="$REQUESTED_DIGEST"
+          if [ -z "$digest" ]; then
+            digest=$(docker buildx imagetools inspect "$BACKEND_IMAGE:main" --format '{{json .Manifest.Digest}}' | tr -d '"')
+          fi
+          case "$digest" in sha256:*) ;; *) echo 'image_digest must be a sha256 digest'; exit 1 ;; esac
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "image=$BACKEND_IMAGE@$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Download current task definition
+        run: |
+          aws ecs describe-task-definition \
+            --task-definition "$ECS_TASK_DEFINITION" \
+            --query taskDefinition > task-definition.json
+
+      - name: Render digest-pinned task definition
+        id: render
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: task-definition.json
+          container-name: ${{ env.CONTAINER_NAME }}
+          image: ${{ steps.image.outputs.image }}
+
+      - name: Record deployment start time
+        id: start-time
+        run: echo "start=$(date +%s)" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy to ECS and wait for stability
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.render.outputs.task-definition }}
+          service: ${{ env.ECS_SERVICE }}
+          cluster: ${{ env.ECS_CLUSTER }}
+          wait-for-service-stability: true
+
+      - name: Production smoke check
+        if: ${{ inputs.environment == 'production' }}
+        env:
+          HEALTHCHECK_URL: ${{ vars.PRODUCTION_HEALTHCHECK_URL }}
+        run: |
+          set -euo pipefail
+          test -n "$HEALTHCHECK_URL"
+          curl --fail --silent --show-error --retry 5 --retry-delay 10 --max-time 20 "$HEALTHCHECK_URL" >/dev/null
 
       - name: Notify Slack — deployment started
         env:
@@ -47,7 +128,7 @@ jobs:
             "$SLACK_WEBHOOK_URL"
 
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}

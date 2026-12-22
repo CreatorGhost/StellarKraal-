@@ -258,6 +258,7 @@ you receive a `429` response. Full details: [Rate Limits Guide](./rate-limits.md
 | Resource | Description |
 |----------|-------------|
 | [OpenAPI Spec](../../backend/openapi.json) | Machine-readable full API specification |
+| [API v1 Reference](../API_V1_REFERENCE.md) | Complete endpoint reference generated from the OpenAPI contract |
 | [Swagger UI](http://localhost:3001/api/docs) | Interactive API explorer (local only) |
 | [Auth Flow](../auth-flow.md) | Detailed challenge–sign–login flow and token rotation |
 | [API Integration Tutorial](./api-integration-tutorial.md) | End-to-end external app integration with webhooks |

@@ -6,6 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "analyze": "ANALYZE=true next build",
+    "bundle-size": "node scripts/check-bundle-size.js",
     "start": "next start",
     "lint": "eslint src --ext .ts,.tsx --max-warnings 0",
     "lint:i18n": "node scripts/validate-i18n.js",
@@ -22,7 +23,7 @@
     "format": "prettier --write src",
     "format:check": "prettier --check src",
     "storybook": "storybook dev -p 6006",
-    "build-storybook": "storybook build"
+    "build-storybook": "storybook build --disable-telemetry"
   },
   "dependencies": {
     "@reduxjs/toolkit": "^2.0.1",
@@ -61,6 +62,7 @@
     "@types/react-dom": "^19.3.0",
     "@typescript-eslint/eslint-plugin": "^8.70.0",
     "@typescript-eslint/parser": "^8.65.0",
+    "ajv": "^8.17.1",
     "autoprefixer": "^10.6.1",
     "eslint": "^10.11.0",
     "eslint-config-next": "16.3.5",
@@ -74,7 +76,8 @@
     "storybook": "^8.4.7",
     "tailwindcss": "^4.3.1",
     "ts-jest": "^29.4.12",
-    "typescript": "^5.7.3"
+    "typescript": "^5.7.3",
+    "webpack": "^5.96.1"
   },
   "jest": {
     "testEnvironment": "jsdom",
@@ -112,7 +115,11 @@
       "!src/app/layout.tsx",
       "!src/app/page.tsx"
     ],
-    "coverageReporters": ["text-summary", "lcov", "json-summary"],
+    "coverageReporters": [
+      "text-summary",
+      "lcov",
+      "json-summary"
+    ],
     "coverageThreshold": {
       "global": {
         "lines": 70,

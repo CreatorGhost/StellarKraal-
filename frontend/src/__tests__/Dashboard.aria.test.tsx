@@ -109,7 +109,7 @@ jest.mock('@/hooks/useHealthFactor', () => ({
 
 // ── Import after mocks ───────────────────────────────────────────────────────
 
-import Dashboard from '@/app/dashboard/page';
+import Dashboard from '@/app/(authenticated)/dashboard/page';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 

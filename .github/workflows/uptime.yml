@@ -1,6 +1,9 @@
 name: Uptime CI
 
 on:
+  push:
+    branches:
+      - main
   schedule:
     - cron: "* * * * *" # every minute
   workflow_dispatch:
@@ -8,6 +11,8 @@ on:
 permissions:
   contents: write
   issues: write
+  pages: write
+  id-token: write
 
 # Concurrency (issue #1502): group runs by branch/ref so a new push
 # cancels stale, in-progress runs on the same branch (PRs and feature
@@ -19,14 +24,28 @@ concurrency:
 jobs:
   uptime:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - monitors
+          - static-site
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           token: ${{ secrets.GH_PAT }}
 
       - name: Run Upptime monitors
+        if: matrix.target == 'monitors'
         uses: upptime/uptime-monitor@v2
         with:
           GITHUB_TOKEN: ${{ secrets.GH_PAT }}
           SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
           NOTIFICATION_EMAIL: ${{ secrets.NOTIFICATION_EMAIL }}
+
+      - name: Generate status page
+        if: matrix.target == 'static-site'
+        uses: upptime/uptime-monitor@v2
+        with:
+          GITHUB_TOKEN: ${{ secrets.GH_PAT }}
+          UPDATE_SITE: true

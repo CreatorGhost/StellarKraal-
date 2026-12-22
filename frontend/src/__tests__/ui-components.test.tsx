@@ -1,9 +1,8 @@
 import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { axe } from "jest-axe";
-import { Input, Textarea, Select, Checkbox, RadioGroup } from "@/components/ui/FormField";
+import { Input, Textarea, Select, Checkbox, RadioGroup, Button, Badge, Card } from "@/components/ui";
 import Modal from "@/components/ui/Modal";
-import { Button } from "@/components/ui/Button";
 
 // ── FormField ────────────────────────────────────────────────────────────────
 
@@ -28,6 +27,11 @@ describe("Input", () => {
   it("is disabled when disabled prop is set", () => {
     render(<Input label="Field" disabled />);
     expect(screen.getByLabelText("Field")).toBeDisabled();
+  });
+
+  it("includes dark-mode input classes", () => {
+    render(<Input label="Wallet" />);
+    expect(screen.getByLabelText("Wallet").className).toMatch(/dark:bg-brown-800/);
   });
 
   it("has no accessibility violations in idle state", async () => {
@@ -143,9 +147,47 @@ describe("Button", () => {
     expect(screen.getByRole("button")).toBeDisabled();
   });
 
-  it("applies fullWidth class", () => {
-    render(<Button fullWidth>Submit</Button>);
-    expect(screen.getByRole("button")).toHaveClass("w-full");
+  it("includes ghost-button dark-mode classes", () => {
+    render(<Button variant="ghost">Ghost</Button>);
+    expect(screen.getByRole("button").className).toMatch(/dark:text-cream-100/);
+  });
+});
+
+// ── Badge ────────────────────────────────────────────────────────────────────
+
+describe("Badge", () => {
+  it("renders children with the badge role semantics", () => {
+    render(<Badge>Status</Badge>);
+    expect(screen.getByText("Status")).toBeInTheDocument();
+  });
+
+  it.each(["neutral", "success", "warning", "danger", "outline"] as const)(
+    "applies the %s variant classes",
+    (variant) => {
+      const { container } = render(<Badge variant={variant}>{variant}</Badge>);
+      expect((container.firstChild as HTMLElement).className).toContain("rounded-full");
+      expect((container.firstChild as HTMLElement).className).toMatch(/dark:/);
+    },
+  );
+
+  it("supports the small size", () => {
+    const { container } = render(<Badge size="sm">Small</Badge>);
+    expect((container.firstChild as HTMLElement).className).toContain("text-xs");
+  });
+});
+
+// ── Card ─────────────────────────────────────────────────────────────────────
+
+describe("Card", () => {
+  it("renders title and body through the shared library export", () => {
+    render(<Card title="Loan #42">Body</Card>);
+    expect(screen.getByText("Loan #42")).toBeInTheDocument();
+    expect(screen.getByText("Body")).toBeInTheDocument();
+  });
+
+  it("includes dark-mode classes", () => {
+    const { container } = render(<Card>Body</Card>);
+    expect((container.firstChild as HTMLElement).className).toMatch(/dark:/);
   });
 });
 

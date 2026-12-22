@@ -638,6 +638,14 @@ export function listLoansCursor(filters?: {
 }
 
 /**
+ * Return every non-deleted collateral record (unpaginated).
+ * Intended for aggregate metrics/statistics, not for API responses.
+ */
+export function listAllCollateral(): CollateralRecord[] {
+  return [...collateralTable.values()].filter((r) => r.deletedAt === null);
+}
+
+/**
  * Return all active (non-deleted, active or at_risk) loan records.
  * @returns Array of active {@link LoanRecord} objects.
  */
@@ -1076,6 +1084,43 @@ export function migrateProfilePii(): number {
  */
 export function getUserRole(walletAddress: string): UserRole {
   return profileTable.get(walletAddress)?.role ?? 'borrower';
+}
+
+/**
+ * Anonymize a user's off-chain PII while retaining on-chain references.
+ *
+ * The wallet address (the on-chain reference) is preserved so loan and
+ * collateral records remain linked to the chain, but all off-chain PII
+ * (display name, notification preferences) is cleared.
+ *
+ * @param walletAddress - Stellar wallet address of the user to anonymize.
+ * @returns The anonymized {@link UserProfile}, or `undefined` if no profile exists.
+ */
+export function anonymizeProfile(walletAddress: string): UserProfile | undefined {
+  const existing = profileTable.get(walletAddress);
+  if (!existing) return undefined;
+
+  const anonymized: UserProfile = {
+    walletAddress: existing.walletAddress,
+    role: existing.role,
+    createdAt: existing.createdAt,
+    updatedAt: new Date().toISOString(),
+  };
+  profileTable.set(walletAddress, anonymized);
+  return anonymized;
+}
+
+/**
+ * Return the number of active (non-terminal) loans for a borrower.
+ * Active statuses are `active`, `at_risk`, and `paused`.
+ * @param borrower - Borrower wallet/public key.
+ * @returns Count of active loans.
+ */
+export function countActiveLoansForBorrower(borrower: string): number {
+  const activeStatuses: LoanStatus[] = ['active', 'at_risk', 'paused'];
+  return [...loanTable.values()].filter(
+    (r) => r.deletedAt === null && r.borrower === borrower && activeStatuses.includes(r.status ?? 'active')
+  ).length;
 }
 
 /**

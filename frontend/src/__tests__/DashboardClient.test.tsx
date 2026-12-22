@@ -5,7 +5,7 @@
 import React from "react";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import DashboardClient from "@/app/dashboard/DashboardClient";
+import DashboardClient from "@/app/(authenticated)/dashboard/DashboardClient";
 
 // Mock useRouter
 jest.mock("next/navigation", () => ({
@@ -68,14 +68,18 @@ jest.mock("@/components/HealthGauge", () => ({
 
 jest.mock("@/components/HelpMenu", () => ({
   __esModule: true,
-  default: ({ onShowOnboarding }: { onShowOnboarding: () => void }) => (
-    <button onClick={onShowOnboarding}>Help</button>
-  ),
+  default: ({ isOpen, onShowOnboarding }: { isOpen: boolean; onShowOnboarding: () => void }) =>
+    isOpen ? (
+      <button type="button" data-testid="help-menu" onClick={onShowOnboarding}>
+        Show Getting Started Guide
+      </button>
+    ) : null,
 }));
 
 jest.mock("@/components/OnboardingModal", () => ({
   __esModule: true,
-  default: () => <div>Onboarding Modal</div>,
+  default: ({ isOpen }: { isOpen: boolean }) =>
+    isOpen ? <div data-testid="onboarding-modal" /> : null,
 }));
 
 jest.mock("@/hooks/useHealthFactor", () => ({
@@ -86,10 +90,11 @@ jest.mock("@/hooks/useHealthFactor", () => ({
   }),
 }));
 
+const openOnboardingMock = jest.fn();
 jest.mock("@/hooks/useOnboarding", () => ({
   useOnboarding: () => ({
     showOnboarding: false,
-    openOnboarding: jest.fn(),
+    openOnboarding: openOnboardingMock,
     closeOnboarding: jest.fn(),
   }),
 }));
@@ -100,6 +105,16 @@ beforeEach(() => {
 });
 
 describe("DashboardClient Tabs", () => {
+  it("opens the help menu so the tour can be replayed", async () => {
+    render(<DashboardClient />);
+
+    await userEvent.click(screen.getByRole("button", { name: /help & onboarding/i }));
+    expect(screen.getByTestId("help-menu")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByTestId("help-menu"));
+    expect(openOnboardingMock).toHaveBeenCalledTimes(1);
+  });
+
   it("renders all four tabs", async () => {
     render(<DashboardClient />);
 

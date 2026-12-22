@@ -45,9 +45,11 @@ import { Icon, ICON_SIZE_PX, type IconSize } from "@/components/Icon";
  * ## Size tokens
  * | Token | px | Tailwind  |
  * |-------|----|-----------|
+ * | `xs`  | 12 | `h-3 w-3` |
  * | `sm`  | 16 | `h-4 w-4` |
  * | `md`  | 20 | `h-5 w-5` |
  * | `lg`  | 24 | `h-6 w-6` |
+ * | `xl`  | 32 | `h-8 w-8` |
  *
  * ## Usage
  * ```tsx

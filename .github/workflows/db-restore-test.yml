@@ -50,12 +50,34 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install PostgreSQL client
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql-client
+
+      - name: Check backup configuration
+        run: |
+          missing=()
+          for var in S3_BACKUP_BUCKET S3_BACKUP_KEY AWS_REGION AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
+            if [ -z "${!var:-}" ]; then
+              missing+=("$var")
+            fi
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::Missing repository secrets required for the restore test: ${missing[*]}. See docs/runbooks/database-restore.md."
+            exit 1
+          fi
+
+      - name: Install AWS CLI
+        run: |
+          if ! command -v aws >/dev/null 2>&1; then
+            curl -sSL "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o /tmp/awscliv2.zip
+            unzip -q /tmp/awscliv2.zip -d /tmp
+            sudo /tmp/aws/install
+          fi
+          aws --version
 
       - name: Verify database connectivity
         run: |
@@ -64,8 +86,7 @@ jobs:
       - name: Restore dump from S3
         id: restore
         run: |
-          chmod +x scripts/restore-db.sh
-          ./scripts/restore-db.sh \
+          bash scripts/restore-db.sh \
             --s3-bucket "$S3_BACKUP_BUCKET" \
             --s3-key "$S3_BACKUP_KEY" \
             --target-db "$TARGET_DB"
@@ -108,7 +129,7 @@ jobs:
 
       - name: Open GitHub issue on failure
         if: failure()
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
@@ -121,6 +142,26 @@ jobs:
               '',
               'Please investigate backup integrity and the restore procedure. See `docs/runbooks/database-restore.md`.',
             ].join('\n');
+
+            // Avoid opening a new incident for every failed run: if an open
+            // restore-test incident already exists, add a comment to it instead.
+            const { data: open } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              labels: 'restore-test',
+              per_page: 1,
+            });
+
+            if (open.length > 0) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: open[0].number,
+                body: `The restore test failed again on ${new Date().toISOString().slice(0, 10)}.\n\n- Workflow run: ${runUrl}\n- Trigger: ${context.eventName}`,
+              });
+              return;
+            }
 
             await github.rest.issues.create({
               owner: context.repo.owner,

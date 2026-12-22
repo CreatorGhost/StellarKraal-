@@ -14,6 +14,7 @@ import {
   getDeliveryLogs,
   deleteWebhook,
   replayDeadLetterWebhooks,
+  rotateWebhookSecret,
 } from '../webhooks';
 import { timeoutMiddleware } from '../middleware/timeout';
 import { writeLimiter, readLimiter } from '../middleware/rateLimit';
@@ -33,7 +34,8 @@ import {
 } from '../services/collateralService';
 import { getProfile, updateProfile, insertAuditEntry, listCollateral, listCollateralCursor, listLoans, getLoan, getTransaction } from '../db/store';
 import { updateProfileSchema } from '../validators/profile';
-import { validate } from '../middleware/validate';
+import { validate, ValidatedRequest } from '../middleware/validate';
+import { registerWebhookSchema } from '../validators/requestSchemas';
 import { auditMiddleware, redact, auditLogger } from '../middleware/audit';
 import { idempotencyMiddleware } from '../middleware/idempotency';
 import { etagMiddleware } from '../utils/etag';
@@ -140,12 +142,9 @@ v1Router.post(
   idempotencyMiddleware,
   timeoutMiddleware(parseInt(config.TIMEOUT_WRITE_MS, 10)),
   writeLimiter,
-  asyncHandler(async (req: Request, res: Response) => {
-    const validation = registerCollateralSchema.safeParse(req.body);
-    if (!validation.success) {
-      return res.status(400).json({ error: 'Validation failed', details: validation.error.issues });
-    }
-    const result = await registerCollateral(validation.data);
+  validate(registerCollateralSchema, { errorShape: 'issues' }),
+  asyncHandler(async (req: ValidatedRequest<typeof registerCollateralSchema>, res: Response) => {
+    const result = await registerCollateral(req.body);
     res.status(201).json(result);
   })
 );
@@ -156,12 +155,9 @@ v1Router.post(
   idempotencyMiddleware,
   timeoutMiddleware(parseInt(config.TIMEOUT_WRITE_MS, 10)),
   writeLimiter,
-  asyncHandler(async (req: Request, res: Response) => {
-    const validation = batchRegisterCollateralSchema.safeParse(req.body);
-    if (!validation.success) {
-      return res.status(400).json({ error: 'Validation failed', details: validation.error.issues });
-    }
-    const result = await batchRegisterCollateral(validation.data);
+  validate(batchRegisterCollateralSchema, { errorShape: 'issues' }),
+  asyncHandler(async (req: ValidatedRequest<typeof batchRegisterCollateralSchema>, res: Response) => {
+    const result = await batchRegisterCollateral(req.body);
     res.json(result);
   })
 );
@@ -171,12 +167,9 @@ v1Router.post(
   auditMiddleware,
   timeoutMiddleware(parseInt(config.TIMEOUT_WRITE_MS, 10)),
   writeLimiter,
-  asyncHandler(async (req: Request, res: Response) => {
-    const validation = loanRequestSchema.safeParse(req.body);
-    if (!validation.success) {
-      return res.status(400).json({ error: 'Validation failed', details: validation.error.issues });
-    }
-    const result = await requestLoan(validation.data);
+  validate(loanRequestSchema, { errorShape: 'issues' }),
+  asyncHandler(async (req: ValidatedRequest<typeof loanRequestSchema>, res: Response) => {
+    const result = await requestLoan(req.body);
     res.json(result);
   })
 );
@@ -186,12 +179,9 @@ v1Router.post(
   auditMiddleware,
   timeoutMiddleware(parseInt(config.TIMEOUT_WRITE_MS, 10)),
   writeLimiter,
-  asyncHandler(async (req: Request, res: Response) => {
-    const validation = loanRepaySchema.safeParse(req.body);
-    if (!validation.success) {
-      return res.status(400).json({ error: 'Validation failed', details: validation.error.issues });
-    }
-    const result = await repayLoan(validation.data);
+  validate(loanRepaySchema, { errorShape: 'issues' }),
+  asyncHandler(async (req: ValidatedRequest<typeof loanRepaySchema>, res: Response) => {
+    const result = await repayLoan(req.body);
     res.json(result);
   })
 );
@@ -204,13 +194,10 @@ v1Router.post(
   auditMiddleware,
   timeoutMiddleware(parseInt(config.TIMEOUT_WRITE_MS, 10)),
   writeLimiter,
-  asyncHandler(async (req: Request, res: Response) => {
-    const validation = loanLiquidateSchema.safeParse(req.body);
-    if (!validation.success) {
-      return res.status(400).json({ error: 'Validation failed', details: validation.error.issues });
-    }
+  validate(loanLiquidateSchema, { errorShape: 'issues' }),
+  asyncHandler(async (req: ValidatedRequest<typeof loanLiquidateSchema>, res: Response) => {
     try {
-      const result = await liquidateLoan(validation.data);
+      const result = await liquidateLoan(req.body);
       res.json(result);
     } catch (err) {
       if (err instanceof LoanNotFoundError) {
@@ -440,16 +427,39 @@ v1Router.post(
   '/webhooks',
   auditMiddleware,
   timeoutMiddleware(parseInt(config.TIMEOUT_WRITE_MS, 10)),
-  (req: Request, res: Response) => {
-    const { url, encrypt } = req.body;
-    if (!url || typeof url !== 'string') {
-      return res.status(400).json({ error: 'url is required' });
-    }
+  validate(registerWebhookSchema, { errorShape: 'issues' }),
+  (req: ValidatedRequest<typeof registerWebhookSchema>, res: Response) => {
+    const { url, encrypt, events } = req.body;
     try {
-      return res.status(201).json(registerWebhook(url, encrypt === true));
+      return res.status(201).json(registerWebhook(url, encrypt === true, events));
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Failed to register webhook';
       return res.status(400).json({ error: message });
+    }
+  }
+);
+
+v1Router.post(
+  '/admin/webhooks/:id/rotate-secret',
+  requireRole('admin'),
+  auditMiddleware,
+  timeoutMiddleware(parseInt(config.TIMEOUT_WRITE_MS, 10)),
+  (req: Request, res: Response) => {
+    const graceMsRaw = req.body?.graceMs;
+    const graceMs =
+      typeof graceMsRaw === 'number' && Number.isFinite(graceMsRaw) && graceMsRaw >= 0
+        ? graceMsRaw
+        : undefined;
+    try {
+      const reg = rotateWebhookSecret(req.params.id as string, graceMs);
+      return res.json({
+        id: reg.id,
+        secret: reg.secret,
+        previousSecretExpiresAt: reg.previousSecretExpiresAt,
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Failed to rotate webhook secret';
+      return res.status(404).json({ error: message });
     }
   }
 );
@@ -623,12 +633,12 @@ v1Router.get('/settings/:wallet', readLimiter, (req: Request, res: Response) => 
   res.json(existing);
 });
 
-v1Router.put('/settings/:wallet', auditMiddleware, (req: Request, res: Response) => {
-  const wallet = req.params.wallet as string;
-  const validation = settingsSchema.safeParse(req.body);
-  if (!validation.success) {
-    return res.status(400).json({ error: 'Validation failed', details: validation.error.issues });
-  }
+v1Router.put(
+  '/settings/:wallet',
+  auditMiddleware,
+  validate(settingsSchema, { errorShape: 'issues' }),
+  (req: ValidatedRequest<typeof settingsSchema, { wallet: string }>, res: Response) => {
+  const wallet = req.params.wallet;
   const existing = settingsStore.get(wallet) ?? {
     walletAddress: wallet,
     joinDate: new Date().toISOString(),
@@ -636,10 +646,11 @@ v1Router.put('/settings/:wallet', auditMiddleware, (req: Request, res: Response)
     language: 'en',
     currency: 'USD',
   };
-  const updated: UserSettings = { ...existing, ...validation.data };
+  const updated: UserSettings = { ...existing, ...req.body };
   settingsStore.set(wallet, updated);
   res.json(updated);
-});
+  }
+);
 
 // ── Notification preferences (issue #1528) ────────────────────────────────────
 
@@ -878,7 +889,7 @@ v1Router.get(
 v1Router.patch(
   '/profile',
   auditMiddleware,
-  validate(updateProfileSchema),
+  validate(updateProfileSchema, { errorShape: 'list' }),
   asyncHandler(async (req: Request, res: Response) => {
     const user = (req as any).user as { publicKey?: string } | undefined;
     if (!user?.publicKey) {
