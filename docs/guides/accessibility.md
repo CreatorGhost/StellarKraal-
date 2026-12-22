@@ -598,7 +598,8 @@ See the [Screen Reader Testing](#screen-reader-testing) section above for detail
 
 ## Related
 
-- [ACCESSIBILITY_IMPLEMENTATION.md](../../ACCESSIBILITY_IMPLEMENTATION.md) — summary of completed accessibility work
 - [docs/ACCESSIBILITY_AUDIT.md](../ACCESSIBILITY_AUDIT.md) — detailed audit report with contrast ratios
+- [docs/dark-mode-audit.md](../dark-mode-audit.md) — dark mode WCAG AA audit
+- [docs/wcag-contrast-audit.md](../wcag-contrast-audit.md) — WCAG AA colour contrast audit
 - [Design Tokens](../../frontend/src/lib/design-tokens.ts) — semantic color and typography tokens
 - [Frontend CI](../../.github/workflows/frontend-ci.yml) — enforces Lighthouse accessibility score >= 90

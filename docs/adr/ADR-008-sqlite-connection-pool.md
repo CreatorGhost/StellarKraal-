@@ -1,4 +1,4 @@
-# ADR-008: Connection Pooling for Off-Chain and RPC Access
+# ADR-013: Connection Pooling for Off-Chain and RPC Access
 
 **Date:** 2026-07-27
 **Status:** Accepted

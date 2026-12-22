@@ -413,7 +413,7 @@ terraform apply -var-file="staging.tfvars"
 
 ## Related documentation
 
-- [STAGING.md](../../STAGING.md) — additional staging notes (verify against this guide for CI behavior).
+- [Staging environment overview](./staging-deployment.md) — this guide is the canonical staging reference.
 - [README staging section](../../README.md#staging-environment)
 - [CI/CD guide — Infrastructure (Terraform)](../guides/ci-cd.md#infrastructure-terraform)
 - [Infrastructure Terraform reference](../infrastructure/terraform.md)

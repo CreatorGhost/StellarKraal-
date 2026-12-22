@@ -17,12 +17,12 @@ For guidance on what warrants an ADR, how to write one, and the blank template t
 | [ADR-005](ADR-005-collateral-appraisal-model.md) | Use Off-Chain Appraisal Values for Collateral Valuation | Accepted |
 | [ADR-006](ADR-006-oracle-design.md) | Multi-Oracle Median Aggregation for Livestock Price Feeds | Accepted |
 | [ADR-007](ADR-007-oracle-twap.md) | Time-Weighted Average Price (TWAP) for Liquidation Price Feeds | Accepted |
-| [ADR-008](ADR-008-sqlite-connection-pool.md) | Connection Pooling for Off-Chain and RPC Access | Accepted |
 | [ADR-008](ADR-008-webhooks.md) | Webhook-Based Event Delivery for Loan Lifecycle Notifications | Accepted |
 | [ADR-009](ADR-009-api-v2-design.md) | API v2 Design Direction | Superseded by [ADR-011](ADR-011-graphql-api-v2.md) |
 | [ADR-010](ADR-010-event-driven-architecture.md) | Event-Driven Webhook Architecture | Accepted |
 | [ADR-011](ADR-011-graphql-api-v2.md) | GraphQL as the API v2 Query Layer | Accepted |
 | [ADR-012](ADR-012-off-chain-event-storage.md) | Off-Chain Event Storage Strategy | Proposed |
+| [ADR-013](ADR-013-sqlite-connection-pool.md) | Connection Pooling for Off-Chain and RPC Access | Accepted |
 
 ---
 

@@ -147,6 +147,12 @@ const envSchema = z.object({
   LOG_MAX_FILES: z.string().regex(/^\d+$/, 'LOG_MAX_FILES must be a number').default('7'),
   // Log rotation: maximum size of a single log file before rotation (e.g., "10m")
   LOG_MAX_SIZE: z.string().default('10m'),
+  // When "true", logs are emitted as JSON to stdout only (no local rotating files).
+  // Intended for production deployments shipping logs to a central collector (Loki/CloudWatch).
+  LOG_SHIPPING: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
   /** Optional bearer token protecting the Prometheus `/metrics` endpoint.
    *  When unset, `/metrics` remains unauthenticated (dev/local only). */
   METRICS_TOKEN: z.string().optional(),
