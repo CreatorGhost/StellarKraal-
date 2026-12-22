@@ -57,6 +57,24 @@ while IFS= read -r line; do
 done < "$ENV_FILE"
 set +o allexport
 
+# ── Secrets Manager awareness ─────────────────────────────────────────────────
+# In deployed environments (ECS), JWT_SECRET and DATABASE_URL are injected at
+# runtime from AWS Secrets Manager via task definition secret ARN references,
+# so they are not expected in .env. Locally they must still be provided.
+# See docs/security/secrets-management.md for details.
+SECRETS_MANAGER_VARS=(
+  "JWT_SECRET|Secret used to sign JWT access tokens (min 32 chars)"
+  "DATABASE_URL|PostgreSQL connection string"
+)
+
+# Detect whether we are running against a deployed (Secrets Manager) config.
+# Set USE_AWS_SECRETS_MANAGER=true to skip local validation of managed secrets.
+USE_AWS_SECRETS_MANAGER="${USE_AWS_SECRETS_MANAGER:-false}"
+if [[ "$USE_AWS_SECRETS_MANAGER" != "true" && "$USE_AWS_SECRETS_MANAGER" != "false" ]]; then
+  warn "USE_AWS_SECRETS_MANAGER='${USE_AWS_SECRETS_MANAGER}' is not 'true' or 'false' — treating as false"
+  USE_AWS_SECRETS_MANAGER="false"
+fi
+
 # ── Required variables ────────────────────────────────────────────────────────
 # Format: "VARIABLE_NAME|human-readable description"
 REQUIRED_VARS=(
@@ -65,8 +83,15 @@ REQUIRED_VARS=(
   "CONTRACT_ID|Deployed Soroban contract address"
   "NEXT_PUBLIC_API_URL|Backend API base URL visible from the browser"
   "NEXT_PUBLIC_RPC_URL|Public Soroban RPC URL for browser-side SDK calls"
-  "JWT_SECRET|Secret used to sign JWT access tokens (min 32 chars)"
 )
+
+# Locally, managed secrets are also required in .env
+if [[ "$USE_AWS_SECRETS_MANAGER" != "true" ]]; then
+  REQUIRED_VARS+=(
+    "JWT_SECRET|Secret used to sign JWT access tokens (min 32 chars)"
+    "DATABASE_URL|PostgreSQL connection string"
+  )
+fi
 
 # ── Optional but security-sensitive variables ─────────────────────────────────
 SENSITIVE_VARS=(
@@ -100,6 +125,25 @@ done
 
 echo
 
+# ── 1b. Secrets Manager-managed secrets ───────────────────────────────────────
+if [[ "$USE_AWS_SECRETS_MANAGER" == "true" ]]; then
+  echo "Secrets Manager-managed secrets (USE_AWS_SECRETS_MANAGER=true):"
+  for entry in "${SECRETS_MANAGER_VARS[@]}"; do
+    var="${entry%%|*}"
+    desc="${entry##*|}"
+    if [[ -n "${!var:-}" ]]; then
+      ok "${var}  — provided locally (overrides Secrets Manager value)"
+    else
+      ok "${var}  — expected from AWS Secrets Manager at runtime  (${desc})"
+    fi
+  done
+  echo
+  echo "  Note: ensure the ECS task definition references the Secrets Manager ARNs"
+  echo "        and that the task role has secretsmanager:GetSecretValue permission."
+  echo "        See docs/security/secrets-management.md"
+  echo
+fi
+
 # ── 2. Security warnings ──────────────────────────────────────────────────────
 echo "Security checks:"
 for entry in "${SENSITIVE_VARS[@]}"; do
@@ -124,7 +168,7 @@ for entry in "${SENSITIVE_VARS[@]}"; do
   esac
 done
 
-# JWT_SECRET length check
+# JWT_SECRET length check (only when provided locally)
 JWT_SECRET_VAL="${JWT_SECRET:-}"
 if [[ -n "$JWT_SECRET_VAL" ]]; then
   if [[ ${#JWT_SECRET_VAL} -lt 32 ]]; then
@@ -132,6 +176,8 @@ if [[ -n "$JWT_SECRET_VAL" ]]; then
   else
     ok "JWT_SECRET length (${#JWT_SECRET_VAL} chars)"
   fi
+elif [[ "$USE_AWS_SECRETS_MANAGER" == "true" ]]; then
+  ok "JWT_SECRET not set locally — will be retrieved from AWS Secrets Manager"
 fi
 
 echo
@@ -166,12 +212,23 @@ if [[ $ERRORS -gt 0 ]]; then
   echo "  Edit .env and set the missing variables, then re-run:"
   echo "    ./scripts/check-env.sh"
   echo
+  echo "  If this is a deployed environment where JWT_SECRET and DATABASE_URL are"
+  echo "  supplied by AWS Secrets Manager, re-run with:"
+  echo "    USE_AWS_SECRETS_MANAGER=true ./scripts/check-env.sh"
+  echo
   echo "  For the full variable reference, see:"
   echo "    docs/guides/environment-variables.md"
+  echo "  For secrets management, see:"
+  echo "    docs/security/secrets-management.md"
   exit 1
 else
   ok "All required variables are set. You are ready to run:"
   echo
   echo "    docker compose up --build"
   echo
+  if [[ "$USE_AWS_SECRETS_MANAGER" == "true" ]]; then
+    echo "  Secrets Manager mode: JWT_SECRET and DATABASE_URL will be resolved"
+    echo "  from AWS Secrets Manager at runtime (see docs/security/secrets-management.md)."
+    echo
+  fi
 fi

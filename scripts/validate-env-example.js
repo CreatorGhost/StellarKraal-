@@ -39,6 +39,24 @@ const DOCKER_VARS = [
 ];
 
 // ---------------------------------------------------------------------------
+// Variables that MUST be present in both .env.example and the docs even if
+// they are not (yet) declared in backend/src/config.ts. These cover the
+// in-memory LRU cache bounds (#1667) and the AWS Secrets Manager / OIDC
+// secrets-management settings (#1446).
+// ---------------------------------------------------------------------------
+const REQUIRED_VARS = [
+  // In-memory LRU cache bounds (#1667)
+  "RESPONSE_CACHE_MAX_ENTRIES",
+  "APPRAISAL_CACHE_MAX_ENTRIES",
+  "TWAP_CACHE_MAX_ENTRIES",
+  // Secrets management via AWS Secrets Manager + GitHub OIDC (#1446)
+  "AWS_REGION",
+  "AWS_SECRETS_MANAGER_JWT_SECRET_ARN",
+  "AWS_SECRETS_MANAGER_DATABASE_URL_ARN",
+  "AWS_ROLE_ARN",
+];
+
+// ---------------------------------------------------------------------------
 // Extract variable names from z.object({ KEY: ... }) in config.ts
 // ---------------------------------------------------------------------------
 const keyRegex = /^\s{2}(\w+):/gm;
@@ -117,10 +135,38 @@ if (dockerMissingFromDocs.length > 0) {
   hasError = true;
 }
 
+// ---------------------------------------------------------------------------
+// Check 5: every required cache / secrets-management variable must be in
+// .env.example
+// ---------------------------------------------------------------------------
+const requiredMissingFromExample = REQUIRED_VARS.filter(
+  (k) => !exampleKeys.has(k)
+);
+if (requiredMissingFromExample.length > 0) {
+  console.error(
+    "\n❌ .env.example is missing required cache / secrets-management variables:"
+  );
+  requiredMissingFromExample.forEach((k) => console.error(`  - ${k}`));
+  hasError = true;
+}
+
+// ---------------------------------------------------------------------------
+// Check 6: every required cache / secrets-management variable must appear in
+// the docs
+// ---------------------------------------------------------------------------
+const requiredMissingFromDocs = REQUIRED_VARS.filter((k) => !docKeys.has(k));
+if (requiredMissingFromDocs.length > 0) {
+  console.error(
+    "\n❌ docs/guides/environment-variables.md is missing required cache / secrets-management variables:"
+  );
+  requiredMissingFromDocs.forEach((k) => console.error(`  - ${k}`));
+  hasError = true;
+}
+
 if (hasError) {
   process.exit(1);
 }
 
 console.log(
-  `✅ .env.example and environment-variables.md cover all ${configKeys.length} backend config variables and ${DOCKER_VARS.length} Docker-specific variables.`
+  `✅ .env.example and environment-variables.md cover all ${configKeys.length} backend config variables, ${DOCKER_VARS.length} Docker-specific variables and ${REQUIRED_VARS.length} required cache/secrets variables.`
 );

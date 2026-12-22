@@ -73,3 +73,29 @@ variable "scale_in_cpu_threshold" {
   type        = number
   default     = 30
 }
+
+variable "jwt_secret_arn" {
+  description = "ARN of the AWS Secrets Manager secret holding JWT_SECRET. Referenced by ECS task definitions at runtime."
+  type        = string
+}
+
+variable "database_url_secret_arn" {
+  description = "ARN of the AWS Secrets Manager secret holding DATABASE_URL. Referenced by ECS task definitions at runtime."
+  type        = string
+}
+
+variable "rpc_credentials_secret_arn" {
+  description = "ARN of the AWS Secrets Manager secret holding RPC credentials. Referenced by ECS task definitions at runtime."
+  type        = string
+}
+
+variable "secrets_kms_key_arn" {
+  description = "ARN of the KMS key used to encrypt the application secrets. Grants the task role decrypt permission."
+  type        = string
+}
+
+variable "enable_secrets_access" {
+  description = "When true, attaches an IAM policy to the ECS task role allowing secretsmanager:GetSecretValue on the configured secret ARNs."
+  type        = bool
+  default     = true
+}

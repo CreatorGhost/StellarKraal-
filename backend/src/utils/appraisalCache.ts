@@ -1,4 +1,6 @@
 import logger from "./logger";
+import { LRUCache } from "./lruCache";
+import { cacheHits, cacheMisses, cacheEvictions } from "../metrics";
 
 export interface CacheEntry {
   value: number;
@@ -6,7 +8,12 @@ export interface CacheEntry {
   stale: boolean;
 }
 
-const cache = new Map<string, CacheEntry>();
+const DEFAULT_MAX_ENTRIES = 1000;
+
+const cache = new LRUCache<string, CacheEntry>(DEFAULT_MAX_ENTRIES, (key) => {
+  cacheEvictions.inc({ cache: "appraisal" });
+  logger.debug("appraisal_cache_evicted", { collateralId: key });
+});
 let ttlMs = 5 * 60 * 1000; // default 5 minutes
 
 /**
@@ -19,6 +26,15 @@ export function configureCacheTTL(ms: number): void {
 }
 
 /**
+ * Override the maximum number of entries retained in the cache.
+ * @param maxEntries - Maximum number of cached appraisals.
+ */
+export function configureCacheMaxEntries(maxEntries: number): void {
+  cache.setMaxEntries(maxEntries);
+}
+=======
+
+/**
  * Retrieve a cached appraisal value for a collateral ID.
  * Marks the entry as stale if it has exceeded the TTL but does not evict it.
  * @param collateralId - The collateral record ID.
@@ -27,15 +43,18 @@ export function configureCacheTTL(ms: number): void {
 export function getAppraisal(collateralId: string): CacheEntry | null {
   const entry = cache.get(collateralId);
   if (!entry) {
+    cacheMisses.inc({ cache: "appraisal" });
     logger.debug("appraisal_cache_miss", { collateralId });
     return null;
   }
   const age = Date.now() - entry.cachedAt;
   if (age > ttlMs) {
     // Return a copy with stale: true — do not mutate the stored entry
+    cacheMisses.inc({ cache: "appraisal" });
     logger.debug("appraisal_cache_stale", { collateralId, ageMs: age });
     return { ...entry, stale: true };
   }
+  cacheHits.inc({ cache: "appraisal" });
   logger.debug("appraisal_cache_hit", { collateralId, ageMs: age });
   return { ...entry, stale: false };
 }

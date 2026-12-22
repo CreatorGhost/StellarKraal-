@@ -68,3 +68,43 @@ variable "image_tag" {
   type        = string
   default     = "latest"
 }
+
+variable "jwt_secret_arn" {
+  description = "ARN of the AWS Secrets Manager secret holding JWT_SECRET (used by ECS task definitions via secrets ARN references)"
+  type        = string
+}
+
+variable "database_url_secret_arn" {
+  description = "ARN of the AWS Secrets Manager secret holding DATABASE_URL (used by ECS task definitions via secrets ARN references)"
+  type        = string
+}
+
+variable "secrets_kms_key_arn" {
+  description = "Optional KMS key ARN used to encrypt Secrets Manager secrets; when empty, the AWS managed key is used"
+  type        = string
+  default     = ""
+}
+
+variable "secrets_rotation_days" {
+  description = "Number of days between automatic rotations of Secrets Manager secrets"
+  type        = number
+  default     = 30
+}
+
+variable "secrets_rotation_lambda_arn" {
+  description = "ARN of the Lambda function used by Secrets Manager to rotate secrets"
+  type        = string
+  default     = ""
+}
+
+variable "github_oidc_provider_arn" {
+  description = "ARN of the GitHub Actions OIDC identity provider used for keyless AWS access"
+  type        = string
+    default     = ""
+}
+
+variable "github_oidc_subject_claims" {
+  description = "List of GitHub OIDC subject claims allowed to assume the deployment role (e.g. repo:org/repo:ref:refs/heads/main)"
+  type        = list(string)
+  default     = []
+}

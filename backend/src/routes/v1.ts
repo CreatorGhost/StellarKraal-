@@ -17,13 +17,14 @@ import {
   rotateWebhookSecret,
 } from '../webhooks';
 import { timeoutMiddleware } from '../middleware/timeout';
-import { writeLimiter, readLimiter } from '../middleware/rateLimit';
+import { writeLimiter, readLimiter, globalLimiter } from '../middleware/rateLimit';
 import rateLimit from 'express-rate-limit';
 import { deprecationHeadersWhen } from '../middleware/deprecation';
 import { fireAlert } from '../utils/alerting';
 import { rules } from '../utils/alertRules';
 import rpcClient from '../utils/rpcClient';
-import { healthRouter } from './health';
+import { healthRouter, getDetailedHealth } from './health';
+import { adminApiKeyMiddleware } from '../middleware/adminApiKey';
 import { loanRepaymentRouter } from './loanRepayment';
 import {
   registerCollateralSchema,
@@ -113,10 +114,9 @@ v1Router.use((_req: Request, res: Response, next: NextFunction) => {
 // GET /health/deep — deep infrastructure health check (no auth, no rate limit)
 v1Router.use('/health', healthRouter);
 
-// GET /health — shallow liveness check
-v1Router.get('/health', async (req: Request, res: Response, next: NextFunction) => {
+// GET /health — shallow liveness check (minimal payload, global rate limit)
+v1Router.get('/health', globalLimiter, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const uptime = Math.floor((Date.now() - startTime) / 1000);
     let rpcReachable = false;
     try {
       await pool.run((s) => s.getHealth());
@@ -125,16 +125,22 @@ v1Router.get('/health', async (req: Request, res: Response, next: NextFunction) 
       // degraded
     }
     res.status(rpcReachable ? 200 : 503).json({
-      status: rpcReachable ? 'healthy' : 'degraded',
-      version: APP_VERSION,
-      uptime,
-      rpcReachable,
-      pool: pool.stats(),
+      status: rpcReachable ? 'ok' : 'degraded',
     });
   } catch (err) {
     next(err);
   }
 });
+
+// GET /admin/health — full detailed health payload (admin API key required)
+v1Router.get(
+  '/admin/health',
+  adminApiKeyMiddleware,
+  asyncHandler(async (_req: Request, res: Response) => {
+    const detail = await getDetailedHealth();
+    res.status(detail.healthy ? 200 : 503).json(detail);
+  })
+);
 
 v1Router.post(
   '/collateral/register',

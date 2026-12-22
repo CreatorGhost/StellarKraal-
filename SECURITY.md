@@ -183,6 +183,9 @@ Please allow us the response timeline above before publishing your findings. If 
 
 The following practices are in place to protect the StellarKraal codebase:
 
+- **Security model**: Authentication, authorization, trust boundaries, and known limitations are documented in [docs/security/security-model.md](docs/security/security-model.md).
+- **Secrets management**: Secret storage, rotation policy, and OIDC-based AWS access are documented in [docs/security/secrets-management.md](docs/security/secrets-management.md).
+
 - **Dependabot** monitors `backend/`, `frontend/`, and `contracts/stellarkraal/` weekly for vulnerable dependencies. See [docs/guides/dependabot.md](docs/guides/dependabot.md).
 - **npm audit** runs every Monday via the [`npm-audit`](.github/workflows/npm-audit.yml) workflow and also on every pull request targeting `main`. It audits `backend/` and `frontend/` in separate steps and fails the build on any `high` or `critical` severity finding. When the workflow fails, follow the [Dependabot triage guide](docs/guides/dependabot.md) to assess and remediate the finding before merging.
 - **Secret scanning** via Gitleaks and GitHub's push protection prevents acc

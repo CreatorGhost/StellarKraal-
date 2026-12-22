@@ -45,6 +45,32 @@ const envSchema = z.object({
     .string()
     .regex(/^\d+$/, 'APPRAISAL_CACHE_TTL_MS must be a number')
     .default('300000'),
+  // In-memory LRU cache bounds (max entries per cache)
+  RESPONSE_CACHE_MAX_ENTRIES: z
+    .string()
+    .regex(/^\d+$/, 'RESPONSE_CACHE_MAX_ENTRIES must be a number')
+    .default('500'),
+  APPRAISAL_CACHE_MAX_ENTRIES: z
+    .string()
+    .regex(/^\d+$/, 'APPRAISAL_CACHE_MAX_ENTRIES must be a number')
+    .default('1000'),
+  TWAP_CACHE_MAX_ENTRIES: z
+    .string()
+    .regex(/^\d+$/, 'TWAP_CACHE_MAX_ENTRIES must be a number')
+    .default('500'),
+  /**
+   * Optional AWS region used by the Secrets Manager loader when secrets are
+   * injected at runtime via Secrets Manager ARN references (e.g. on ECS).
+   * When unset, the AWS SDK default region chain is used.
+   */
+  AWS_REGION: z.string().optional(),
+  /**
+   * Optional comma-separated list of secret names/ARNs to load from AWS
+   * Secrets Manager at startup (e.g. "jwt-secret,database-url"). Loaded values
+   * are merged into process.env before validation, so JWT_SECRET and
+   * DATABASE_URL can be supplied without static GitHub Actions secrets.
+   */
+  SECRETS_MANAGER_SECRET_IDS: z.string().optional(),
   // JWT secret (min 32 chars recommended)
   JWT_SECRET: z.string().min(16, 'JWT_SECRET must be at least 16 characters').optional(),
   /**
@@ -252,3 +278,12 @@ export const config = parsed.data;
 
 /** Graceful shutdown drain timeout in milliseconds (parsed from SHUTDOWN_TIMEOUT_MS). */
 export const SHUTDOWN_TIMEOUT_MS: number = config.SHUTDOWN_TIMEOUT_MS;
+
+/** Max entries for the in-memory response cache (parsed from RESPONSE_CACHE_MAX_ENTRIES). */
+export const RESPONSE_CACHE_MAX_ENTRIES: number = parseInt(config.RESPONSE_CACHE_MAX_ENTRIES, 10);
+
+/** Max entries for the in-memory appraisal cache (parsed from APPRAISAL_CACHE_MAX_ENTRIES). */
+export const APPRAISAL_CACHE_MAX_ENTRIES: number = parseInt(config.APPRAISAL_CACHE_MAX_ENTRIES, 10);
+
+/** Max entries for the in-memory TWAP cache (parsed from TWAP_CACHE_MAX_ENTRIES). */
+export const TWAP_CACHE_MAX_ENTRIES: number = parseInt(config.TWAP_CACHE_MAX_ENTRIES, 10);

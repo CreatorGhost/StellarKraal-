@@ -1,11 +1,24 @@
 import { createClient, type RedisClientType } from "redis";
 import logger from "./logger";
+import { LRUCache } from "./lruCache";
+import { cacheHits, cacheMisses, cacheEvictions } from "./cacheMetrics";
 
 export const TWAP_CACHE_TTL_SECONDS = 60;
 
 type JsonRedisClient = RedisClientType;
 
-const memoryCache = new Map<string, { value: unknown; expiresAt: number }>();
+function parseMaxEntries(raw: string | undefined, fallback: number): number {
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback;
+}
+
+const memoryCache = new LRUCache<string, { value: unknown; expiresAt: number }>(
+  parseMaxEntries(process.env.TWAP_CACHE_MAX_ENTRIES, 1000),
+  (key) => {
+    cacheEvictions.inc({ cache: "twap" });
+    logger.debug("twap_cache_eviction", { key });
+  },
+);
 let redisClient: JsonRedisClient | null = null;
 let redisConnectPromise: Promise<JsonRedisClient | null> | null = null;
 
@@ -45,18 +58,21 @@ export async function getCachedTwapPrice<T>(asset: string, fetchPrice: () => Pro
   if (client) {
     const cached = await client.get(key);
     if (cached !== null) {
+      cacheHits.inc({ cache: "twap" });
       logger.debug("twap_cache_hit", { key, ttlSeconds: TWAP_CACHE_TTL_SECONDS });
       return JSON.parse(cached) as T;
     }
   } else {
     const cached = memoryCache.get(key);
     if (cached && cached.expiresAt > Date.now()) {
+      cacheHits.inc({ cache: "twap" });
       logger.debug("twap_cache_hit", { key, ttlSeconds: TWAP_CACHE_TTL_SECONDS, backend: "memory" });
       return cached.value as T;
     }
     memoryCache.delete(key);
   }
 
+  cacheMisses.inc({ cache: "twap" });
   logger.debug("twap_cache_miss", { key });
   const value = await fetchPrice();
   const serialized = JSON.stringify(value);

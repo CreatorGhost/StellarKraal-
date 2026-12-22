@@ -35,6 +35,38 @@ jobs:
         with:
           token: ${{ secrets.GH_PAT }}
 
+      # Issue #1446: assume the AWS role via GitHub OIDC instead of static keys.
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_UPTIME_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      # Issue #487: the public health endpoint now returns only
+      # { status: 'ok' | 'degraded' }. Assert on that minimal payload and
+      # never on internal fields (migration status, circuit breakers, etc.).
+      - name: Verify public health endpoint
+        env:
+          HEALTH_URL: ${{ vars.HEALTH_CHECK_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${HEALTH_URL:-}" ]; then
+            echo "HEALTH_CHECK_URL is not configured; skipping health assertion."
+            exit 0
+          fi
+          body="$(curl -fsS --max-time 10 "$HEALTH_URL")"
+          echo "Health response: $body"
+          status="$(printf '%s' "$body" | jq -r '.status // empty')"
+          case "$status" in
+            ok|degraded)
+              echo "Health status is '$status'."
+              ;;
+            *)
+              echo "Unexpected health status: '$status'" >&2
+              exit 1
+              ;;
+          esac
+
       - name: Run Upptime monitors
         if: matrix.target == 'monitors'
         uses: upptime/uptime-monitor@v2

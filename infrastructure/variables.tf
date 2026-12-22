@@ -206,3 +206,108 @@ variable "redis_snapshot_retention_days" {
   type        = number
   default     = 1
 }
+
+###############################################################################
+# Secrets Manager
+###############################################################################
+variable "jwt_secret_arn" {
+  description = "ARN of the AWS Secrets Manager secret holding JWT_SECRET. Referenced by the ECS task definition; the value is never stored in Terraform state."
+  type        = string
+}
+
+variable "database_url_secret_arn" {
+  description = "ARN of the AWS Secrets Manager secret holding DATABASE_URL (or the RDS credentials used to build it). Referenced by the ECS task definition."
+  type        = string
+}
+
+variable "rpc_credentials_secret_arn" {
+  description = "ARN of the AWS Secrets Manager secret holding RPC provider credentials. Optional; leave empty to skip injection."
+  type        = string
+  default     = ""
+}
+
+variable "secrets_kms_key_arn" {
+  description = "ARN of the customer-managed KMS key used to encrypt Secrets Manager secrets. Leave empty to use the AWS-managed key."
+  type        = string
+  default     = ""
+}
+
+variable "jwt_secret_rotation_days" {
+  description = "Automatic rotation interval in days for the JWT_SECRET secret."
+  type        = number
+  default     = 30
+}
+
+variable "database_url_rotation_days" {
+  description = "Automatic rotation interval in days for the DATABASE_URL secret."
+  type        = number
+  default     = 30
+}
+
+variable "rpc_credentials_rotation_days" {
+  description = "Automatic rotation interval in days for the RPC credentials secret."
+  type        = number
+  default     = 90
+}
+
+variable "secrets_rotation_lambda_arn" {
+  description = "ARN of the Lambda function invoked by Secrets Manager to rotate secrets. Leave empty to disable automatic rotation."
+  type        = string
+  default     = ""
+}
+
+variable "secrets_recovery_window_days" {
+  description = "Number of days Secrets Manager retains a deleted secret before permanent deletion (7-30)."
+  type        = number
+  default     = 7
+}
+
+###############################################################################
+# GitHub OIDC (keyless CI/CD access to AWS)
+###############################################################################
+variable "create_github_oidc_provider" {
+  description = "Create the GitHub Actions OIDC identity provider in this account. Set false if it already exists in the account."
+  type        = bool
+  default     = true
+}
+
+variable "github_oidc_provider_url" {
+  description = "Issuer URL of the GitHub Actions OIDC provider."
+  type        = string
+  default     = "https://token.actions.githubusercontent.com"
+}
+
+variable "github_oidc_audience" {
+  description = "Audience (aud claim) expected in GitHub Actions OIDC tokens."
+  type        = string
+  default     = "sts.amazonaws.com"
+}
+
+variable "github_repository" {
+  description = "GitHub repository allowed to assume the deploy role, in owner/repo form (e.g. org/stellarkraal)."
+  type        = string
+}
+
+variable "github_deploy_branch" {
+  description = "Branch allowed to assume the deploy role via OIDC. Use '*' to allow any branch (not recommended for production)."
+  type        = string
+  default     = "main"
+}
+
+variable "github_deploy_environment" {
+  description = "GitHub Actions environment name allowed to assume the deploy role. Leave empty to match on branch instead."
+  type        = string
+  default     = ""
+}
+
+variable "github_oidc_role_name" {
+  description = "Name of the IAM role assumed by GitHub Actions via OIDC."
+  type        = string
+  default     = "stellarkraal-github-deploy"
+}
+
+variable "github_oidc_max_session_duration" {
+  description = "Maximum session duration in seconds for the GitHub OIDC deploy role (3600-43200)."
+  type        = number
+  default     = 3600
+}

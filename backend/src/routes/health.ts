@@ -1,14 +1,18 @@
 /**
- * Health check routes (closes #1536).
+ * Health check routes (closes #1536, #487).
  *
  * Verifies DB connectivity, Soroban RPC reachability, and available disk space.
- * Excluded from JWT auth and rate-limit middleware — registered before those are applied.
  *
  * Changes for issue #1536:
- *  - GET /health (root) now returns uptime (seconds), version, and timestamp alongside
- *    component status so orchestration platforms can correlate restarts with deployments.
  *  - HTTP 503 is returned when any critical dependency (db or rpc) is unreachable.
  *  - Health checks complete within 2 seconds (COMPONENT_TIMEOUT_MS = 2000).
+ *
+ * Changes for issue #487:
+ *  - The public GET /api/health endpoint returns only `{ status: 'ok' | 'degraded' }`
+ *    and leaks no internal state (migration status, circuit breakers, DB/RPC/disk detail).
+ *  - Full diagnostics are exposed only via the admin-authenticated
+ *    GET /api/v1/admin/health route (see `detailedHealthHandler`).
+ *  - The public health route is covered by the global rate limiter.
  */
 
 import { Router, Request, Response } from "express";
@@ -36,11 +40,14 @@ interface DeepHealthResponse {
   disk: ComponentStatus;
 }
 
-type AggregatedStatus = "healthy" | "degraded" | "unhealthy";
+/** Public health response (issue #487) — intentionally minimal. */
+interface PublicHealthResponse {
+  status: "ok" | "degraded";
+}
 
-/** Root health response (issue #1536). */
-interface HealthResponse {
-  status: AggregatedStatus;
+/** Detailed health response (issue #487) — admin-only. */
+interface DetailedHealthResponse {
+  status: "ok" | "degraded";
   /** ISO-8601 timestamp of when this response was generated. */
   timestamp: string;
   /** Process uptime in seconds. */
@@ -50,6 +57,7 @@ interface HealthResponse {
   components: {
     db: ComponentStatus;
     rpc: ComponentStatus;
+    disk: ComponentStatus;
     eventListener: ComponentStatus;
   };
 }
@@ -152,17 +160,14 @@ async function checkEventListenerHealth(): Promise<boolean> {
 const healthRouter = Router();
 
 /**
- * GET /api/v1/health
+ * GET /api/health
  *
- * Structured dependency health check for Docker / ECS / Kubernetes probes.
- * Reports status for each critical dependency with a 2-second per-component
- * timeout. Returns 503 when any critical dependency (database or Soroban RPC)
- * is unreachable (closes #1536).
+ * Public health check. Returns only a minimal `{ status }` payload so no
+ * internal architecture detail is leaked to unauthenticated callers
+ * (issue #487). Covered by the global rate limiter.
  *
- * Returns 200 when all dependencies are healthy, 503 otherwise (issue #1536).
- *
- * @returns 200 `{ status: "healthy", timestamp, uptime, version, components: { db, rpc, eventListener } }`
- * @returns 503 `{ status: "degraded" | "unhealthy", timestamp, uptime, version, components }`
+ * @returns 200 `{ status: "ok" }` — all critical dependencies reachable
+ * @returns 503 `{ status: "degraded" }` — one or more critical dependencies unreachable
  */
 healthRouter.get("/", async (_req: Request, res: Response) => {
   const [dbHealthy, rpcHealthy] = await Promise.all([
@@ -170,31 +175,45 @@ healthRouter.get("/", async (_req: Request, res: Response) => {
     withTimeout(() => rpcClient.getHealth().then(() => true).catch(() => false)),
   ]);
 
-  const database: ComponentStatus = dbHealthy ? "ok" : "degraded";
-  const sorobanRpc: ComponentStatus = rpcHealthy ? "ok" : "degraded";
+  const criticalOk = dbHealthy && rpcHealthy;
+  const body: PublicHealthResponse = { status: criticalOk ? "ok" : "degraded" };
+  res.status(criticalOk ? 200 : 503).json(body);
+});
 
-  type AggregatedStatus = "healthy" | "degraded" | "unhealthy";
-  let status: AggregatedStatus;
-  if (dbHealthy && rpcHealthy) {
-    status = "healthy";
-  } else if (!dbHealthy && !rpcHealthy) {
-    status = "unhealthy";
-  } else {
-    status = "degraded";
-  }
+/**
+ * Detailed health handler for the admin-authenticated
+ * GET /api/v1/admin/health route (issue #487).
+ *
+ * Returns the full diagnostic payload (component status, uptime, version,
+ * timestamp). Must only be mounted behind `adminApiKeyMiddleware`.
+ *
+ * @returns 200 `{ status: "ok", timestamp, uptime, version, components }`
+ * @returns 503 `{ status: "degraded", timestamp, uptime, version, components }`
+ */
+async function detailedHealthHandler(_req: Request, res: Response): Promise<void> {
+  const [dbHealthy, rpcHealthy, diskHealthy, listenerHealthy] = await Promise.all([
+    withTimeout(checkDbHealth),
+    withTimeout(() => rpcClient.getHealth().then(() => true).catch(() => false)),
+    withTimeout(checkDiskHealth),
+    withTimeout(checkEventListenerHealth),
+  ]);
 
-  // Per issue #1536: return 503 when any critical dependency (db or rpc) is unreachable
   const criticalOk = dbHealthy && rpcHealthy;
 
-  const body: HealthResponse = {
-    status,
+  const body: DetailedHealthResponse = {
+    status: criticalOk ? "ok" : "degraded",
     timestamp: new Date().toISOString(),
     uptime: Math.floor((Date.now() - PROCESS_START) / 1000),
     version: getAppVersion(),
-    components,
+    components: {
+      db: dbHealthy ? "ok" : "degraded",
+      rpc: rpcHealthy ? "ok" : "degraded",
+      disk: diskHealthy ? "ok" : "degraded",
+      eventListener: listenerHealthy ? "ok" : "degraded",
+    },
   };
   res.status(criticalOk ? 200 : 503).json(body);
-});
+}
 
 /**
  * GET /health/live
@@ -260,4 +279,4 @@ healthRouter.get("/deep", async (_req: Request, res: Response) => {
   res.status(allHealthy ? 200 : 503).json(body);
 });
 
-export { healthRouter, checkDiskHealth };
+export { healthRouter, checkDiskHealth, detailedHealthHandler };

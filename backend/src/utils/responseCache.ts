@@ -1,14 +1,19 @@
 import { Request, Response, NextFunction } from "express";
 import logger from "./logger";
+import { LRUCache } from "./lruCache";
+import { responseCacheHits, responseCacheMisses, responseCacheEvictions } from "./metrics";
 
 const DEFAULT_CACHE_TTL_MS = 30_000; // 30 seconds
+const DEFAULT_MAX_ENTRIES = 500;
 
 interface CacheEntry {
   body: unknown;
   cachedAt: number;
 }
 
-const store = new Map<string, CacheEntry>();
+const store = new LRUCache<string, CacheEntry>(DEFAULT_MAX_ENTRIES, () => {
+  responseCacheEvictions.inc();
+});
 
 function cacheKey(req: Request): string {
   const userKey = (req as Request & { user?: { publicKey?: string } }).user?.publicKey ?? "anonymous";
@@ -25,11 +30,16 @@ function isExpired(entry: CacheEntry, ttlMs: number): boolean {
  * @param next - Next middleware callback.
  */
 /**
- * Create a response-cache middleware with a configurable TTL.
+ * Create a response-cache middleware with a configurable TTL and max entries.
  * @param ttlMs - Cache time-to-live in milliseconds.
+ * @param maxEntries - Maximum number of entries retained in the cache.
  * @returns Express middleware that caches successful JSON responses.
  */
-export function createResponseCacheMiddleware(ttlMs: number = DEFAULT_CACHE_TTL_MS) {
+export function createResponseCacheMiddleware(
+  ttlMs: number = DEFAULT_CACHE_TTL_MS,
+  maxEntries: number = DEFAULT_MAX_ENTRIES,
+) {
+  store.setMaxEntries(maxEntries);
   return (req: Request, res: Response, next: NextFunction): void => {
     const noCache =
       req.headers["cache-control"] === "no-cache" ||
@@ -40,11 +50,13 @@ export function createResponseCacheMiddleware(ttlMs: number = DEFAULT_CACHE_TTL_
     if (!noCache) {
       const entry = store.get(key);
       if (entry && !isExpired(entry, ttlMs)) {
+        responseCacheHits.inc();
         logger.debug("response_cache_hit", { path: req.path, key, ttlMs });
         res.setHeader("X-Cache", "HIT");
         res.json(entry.body);
         return;
       }
+      responseCacheMisses.inc();
       logger.debug("response_cache_miss", { path: req.path, key, ttlMs });
     }
 
@@ -69,7 +81,7 @@ export const responseCacheMiddleware = createResponseCacheMiddleware();
  */
 export function invalidateCache(pathPrefix: string): void {
   let count = 0;
-  for (const key of store.keys()) {
+  for (const key of Array.from(store.keys())) {
     if (key.startsWith(pathPrefix)) {
       store.delete(key);
       count++;
