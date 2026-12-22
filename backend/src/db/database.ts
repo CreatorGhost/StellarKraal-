@@ -8,6 +8,7 @@
 import logger from '../utils/logger';
 import { config } from '../config';
 import { dbSlowQueriesTotal } from '../metrics';
+import { withSpan } from '../utils/tracing';
 import type { Pool as PgPool } from 'pg';
 import type { Database as SqliteDatabase } from 'sqlite3';
 import path from 'path';
@@ -102,8 +103,19 @@ export async function pgQuery<T = unknown>(sql: string, params: unknown[]): Prom
   if (!pgPool) {
     throw new Error("pgQuery called but driver is not 'pg'");
   }
-  const result = await timedQuery(sql, () => pgPool!.query(sql, params));
-  return result.rows as T[];
+  return withSpan(
+    'db.query',
+    { 'db.system': 'postgresql', 'db.operation': sqlOperation(sql) },
+    async () => {
+      const result = await timedQuery(sql, () => pgPool!.query(sql, params));
+      return result.rows as T[];
+    }
+  );
+}
+
+/** First SQL keyword, used as the span's db.operation attribute. */
+function sqlOperation(sql: string): string {
+  return (sql.trim().split(/\s+/)[0] || 'unknown').toUpperCase();
 }
 
 /**
@@ -144,10 +156,15 @@ export async function withDbConnection<T>(work: (db: DbConnection) => Promise<T>
     const client = await pgPool.connect();
     try {
       return await work({
-        query: async <Row>(sql: string, params: unknown[] = []): Promise<Row[]> => {
-          const result = await timedQuery(sql, () => client.query(sql, params));
-          return result.rows as Row[];
-        },
+        query: async <Row>(sql: string, params: unknown[] = []): Promise<Row[]> =>
+          withSpan(
+            'db.query',
+            { 'db.system': 'postgresql', 'db.operation': sqlOperation(sql) },
+            async () => {
+              const result = await timedQuery(sql, () => client.query(sql, params));
+              return result.rows as Row[];
+            }
+          ),
       });
     } finally {
       client.release();
@@ -167,15 +184,20 @@ export async function withDbConnection<T>(work: (db: DbConnection) => Promise<T>
   try {
     return await work({
       query: <Row>(sql: string, params: unknown[] = []): Promise<Row[]> =>
-        timedQuery(
-          sql,
+        withSpan(
+          'db.query',
+          { 'db.system': 'sqlite', 'db.operation': sqlOperation(sql) },
           () =>
-            new Promise<Row[]>((resolve, reject) => {
-              connection.all(sql, params, (error: Error | null, rows: Row[]) => {
-                if (error) reject(error);
-                else resolve(rows);
-              });
-            })
+            timedQuery(
+              sql,
+              () =>
+                new Promise<Row[]>((resolve, reject) => {
+                  connection.all(sql, params, (error: Error | null, rows: Row[]) => {
+                    if (error) reject(error);
+                    else resolve(rows);
+                  });
+                })
+            )
         ),
     });
   } finally {

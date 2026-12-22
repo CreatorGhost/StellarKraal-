@@ -33,13 +33,15 @@ function readSql(fileName) {
 // through the driver. This keeps the migration portable across SQLite and
 // PostgreSQL, which do not both accept multi-statement runSql payloads.
 function splitStatements(sql) {
+  // Drop comment lines first so a leading comment never hides a statement.
   return sql
+    .replace(/^\s*--.*$/gm, '')
     .split(/;\s*(?:\r?\n|$)/)
     .map(function (statement) {
       return statement.trim();
     })
     .filter(function (statement) {
-      return statement.length > 0 && statement.indexOf('--') !== 0;
+      return statement.length > 0;
     });
 }
 

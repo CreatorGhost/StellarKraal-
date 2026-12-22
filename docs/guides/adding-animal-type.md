@@ -12,7 +12,7 @@ The guide uses `pig` as the example new type throughout. Substitute your actual 
 
 | Layer | Change required | File(s) |
 |-------|-----------------|---------|
-| DB migration | Add `pig` to allow-list index (optional) or confirm schema is flexible | `backend/src/db/migrations/` |
+| DB migration | Add `pig` to allow-list index (optional) or confirm schema is flexible | `backend/migrations/` |
 | Backend validator | Add to enum if you want strict server-side enforcement | `backend/src/validators/collateral.ts` |
 | Backend appraisal | Add per-type pricing coefficient | `backend/src/utils/appraisalCache.ts` |
 | Smart contract | Verify opaque `Symbol` — no change needed for basic support | `contracts/stellarkraal/src/lib.rs` |
@@ -35,7 +35,7 @@ numbered migration file:
 
 ```bash
 # Create the migration file
-touch backend/src/db/migrations/003_add_pig_animal_type_check.sql
+npm run migrate:create add-pig-animal-type-check
 ```
 
 ```sql

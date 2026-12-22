@@ -9,3 +9,8 @@ DROP INDEX IF EXISTS idx_loans_deleted;
 -- SQLite 3.35+:
 ALTER TABLE collaterals DROP COLUMN "deletedAt";
 ALTER TABLE loans       DROP COLUMN "deletedAt";
+
+-- Recreate indexes dropped above so the schema matches the pre-migration state.
+CREATE INDEX IF NOT EXISTS idx_loans_borrower ON loans(borrower);
+CREATE INDEX IF NOT EXISTS idx_collaterals_owner ON collaterals(owner);
+CREATE INDEX IF NOT EXISTS idx_users_role ON users(role);

@@ -409,3 +409,17 @@ export function setWebhookDlqSize(size: number): void {
 export function recordOraclePriceAge(asset: string, ageSeconds: number): void {
   stellarkraalOraclePriceAgeSeconds.set({ asset }, ageSeconds);
 }
+
+// ── Background job metrics ────────────────────────────────────────────────────
+
+/**
+ * Duration of background job runs in seconds.
+ * Labels: job (e.g. health_factor), status (success, error, skipped)
+ */
+export const jobDurationSeconds = new Histogram({
+  name: "job_duration_seconds",
+  help: "Background job run duration in seconds",
+  labelNames: ["job", "status"] as const,
+  buckets: [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60],
+  registers: [registry],
+});
