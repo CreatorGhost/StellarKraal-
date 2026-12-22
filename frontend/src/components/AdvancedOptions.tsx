@@ -17,6 +17,7 @@ import {
   ReactNode,
   useEffect,
 } from "react";
+import { useI18n } from "@/contexts/I18nContext";
 
 /* ─── Context: persist expanded state across wizard steps ──── */
 interface AdvancedOptionsContextValue {
@@ -73,6 +74,7 @@ interface Props {
 }
 
 export default function AdvancedOptions({ onChange }: Props) {
+  const { t } = useI18n();
   const { expanded, setExpanded, values, setValues } = useAdvancedOptions();
   const contentRef = useRef<HTMLDivElement>(null);
   const [contentHeight, setContentHeight] = useState(0);
@@ -139,7 +141,7 @@ export default function AdvancedOptions({ onChange }: Props) {
               d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
             />
           </svg>
-          Advanced options
+          {t("advancedOptions.title")}
         </span>
 
         {/* Chevron rotates on expand */}
@@ -161,7 +163,7 @@ export default function AdvancedOptions({ onChange }: Props) {
       <div
         id="advanced-options-panel"
         role="region"
-        aria-label="Advanced loan options"
+        aria-label={t("advancedOptions.regionLabel")}
         ref={contentRef}
         style={{
           maxHeight: expanded ? `${contentHeight}px` : "0px",
@@ -176,14 +178,14 @@ export default function AdvancedOptions({ onChange }: Props) {
               htmlFor="adv-interest-rate"
               className="block text-xs font-semibold text-brown/70 mb-1"
             >
-              Custom interest rate (basis points)
+              {t("advancedOptions.interestRate.label")}
             </label>
             <input
               id="adv-interest-rate"
               type="number"
               min={0}
               max={10000}
-              placeholder="e.g. 500 = 5%"
+              placeholder={t("advancedOptions.interestRate.placeholder")}
               value={values.interestRateBps}
               onChange={(e) =>
                 handleFieldChange("interestRateBps", e.target.value)
@@ -191,7 +193,7 @@ export default function AdvancedOptions({ onChange }: Props) {
               className="w-full border border-brown/30 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-gold"
             />
             <p className="text-xs text-brown/40 mt-0.5">
-              Leave blank to use the protocol default rate.
+              {t("advancedOptions.interestRate.help")}
             </p>
           </div>
 
@@ -201,14 +203,14 @@ export default function AdvancedOptions({ onChange }: Props) {
               htmlFor="adv-extension-days"
               className="block text-xs font-semibold text-brown/70 mb-1"
             >
-              Loan extension option (days)
+              {t("advancedOptions.extensionDays.label")}
             </label>
             <input
               id="adv-extension-days"
               type="number"
               min={0}
               max={365}
-              placeholder="e.g. 30"
+              placeholder={t("advancedOptions.extensionDays.placeholder")}
               value={values.extensionDays}
               onChange={(e) =>
                 handleFieldChange("extensionDays", e.target.value)
@@ -216,7 +218,7 @@ export default function AdvancedOptions({ onChange }: Props) {
               className="w-full border border-brown/30 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-gold"
             />
             <p className="text-xs text-brown/40 mt-0.5">
-              Adds an optional extension window to the loan term.
+              {t("advancedOptions.extensionDays.help")}
             </p>
           </div>
 
@@ -226,14 +228,14 @@ export default function AdvancedOptions({ onChange }: Props) {
               htmlFor="adv-min-repayment"
               className="block text-xs font-semibold text-brown/70 mb-1"
             >
-              Minimum repayment per period (%)
+              {t("advancedOptions.minRepayment.label")}
             </label>
             <input
               id="adv-min-repayment"
               type="number"
               min={1}
               max={100}
-              placeholder="e.g. 10"
+              placeholder={t("advancedOptions.minRepayment.placeholder")}
               value={values.minRepaymentPct}
               onChange={(e) =>
                 handleFieldChange("minRepaymentPct", e.target.value)
@@ -241,7 +243,7 @@ export default function AdvancedOptions({ onChange }: Props) {
               className="w-full border border-brown/30 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-gold"
             />
             <p className="text-xs text-brown/40 mt-0.5">
-              Partial repayment schedule — minimum % of principal per payment.
+              {t("advancedOptions.minRepayment.help")}
             </p>
           </div>
         </div>

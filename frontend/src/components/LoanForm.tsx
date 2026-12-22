@@ -22,6 +22,7 @@ import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { useTransactionStatus, type TransactionStatus } from '@/hooks/useTransactionStatus';
 import { throwIfNotOk } from '@/lib/api';
 import { classifyApiError } from '@/lib/apiErrorToast';
+import { useI18n } from '@/contexts/I18nContext';
 
 interface Props {
   walletAddress: string;
@@ -67,10 +68,10 @@ function riskZoneFor(ltv: number): 'safe' | 'caution' | 'high' {
   return 'high';
 }
 
-const RISK_ZONE_STYLES: Record<'safe' | 'caution' | 'high', { label: string; text: string; dot: string }> = {
-  safe: { label: 'Safe', text: 'text-emerald-600 dark:text-emerald-400', dot: 'bg-emerald-500' },
-  caution: { label: 'Caution', text: 'text-amber-600 dark:text-amber-400', dot: 'bg-amber-500' },
-  high: { label: 'High risk', text: 'text-red-600 dark:text-red-400', dot: 'bg-red-500' },
+const RISK_ZONE_STYLES: Record<'safe' | 'caution' | 'high', { labelKey: string; text: string; dot: string }> = {
+  safe: { labelKey: 'loanForm.riskZone.safe', text: 'text-emerald-600 dark:text-emerald-400', dot: 'bg-emerald-500' },
+  caution: { labelKey: 'loanForm.riskZone.caution', text: 'text-amber-600 dark:text-amber-400', dot: 'bg-amber-500' },
+  high: { labelKey: 'loanForm.riskZone.high', text: 'text-red-600 dark:text-red-400', dot: 'bg-red-500' },
 };
 
 export default function LoanForm({ walletAddress, initialCollateralId }: Props) {
@@ -92,6 +93,7 @@ export default function LoanForm({ walletAddress, initialCollateralId }: Props) 
   // Fields the user has left at least once — errors show on blur, not on every keystroke.
   const [touched, setTouched] = useState<Partial<Record<FieldName, boolean>>>({});
   const toast = useToast();
+  const { t } = useI18n();
   const { retryCountdown, isRateLimited, fetchWithLimit } = useFetchWithRateLimit();
   const networkMismatch = useNetworkMismatch(walletAddress);
   const { isOnline } = useNetworkStatus();
@@ -194,15 +196,19 @@ export default function LoanForm({ walletAddress, initialCollateralId }: Props) 
       });
       const hash = await submitSignedXdr(signedTxXdr);
       setCollateralPendingHash(hash);
-      toast.success('Collateral registration submitted', {
-        description: `${animalType} × ${parseInt(count).toLocaleString()} · ${parseInt(appraisedValue).toLocaleString()} stroops. Waiting for confirmation…`,
+      toast.success(t('loanForm.toast.collateralSubmitted'), {
+        description: t('loanForm.toast.collateralSubmittedDescription', {
+          animalType,
+          count: parseInt(count).toLocaleString(),
+          value: parseInt(appraisedValue).toLocaleString(),
+        }),
       });
     } catch (e) {
       const { variant, message } = classifyApiError(e);
       toast[variant](message, {
-        description: 'Your collateral was not registered. Please try again.',
+        description: t('loanForm.toast.collateralNotRegistered'),
         action: {
-          label: 'Retry',
+          label: t('common.retry'),
           onClick: () => {
             void registerCollateral();
           },
@@ -215,21 +221,25 @@ export default function LoanForm({ walletAddress, initialCollateralId }: Props) 
 
   function handleCollateralTxTerminal(status: TransactionStatus, errorCode?: string) {
     if (status === 'confirmed' && collateralPendingHash) {
-      toast.success('Collateral confirmed', {
-        description: `${animalType} × ${parseInt(count).toLocaleString()} · ${parseInt(appraisedValue).toLocaleString()} stroops. Continue to request your loan.`,
+      toast.success(t('loanForm.toast.collateralConfirmed'), {
+        description: t('loanForm.toast.collateralConfirmedDescription', {
+          animalType,
+          count: parseInt(count).toLocaleString(),
+          value: parseInt(appraisedValue).toLocaleString(),
+        }),
       });
       setSubmitted(false);
       setTouched({});
       setStep('loan');
     } else if (status === 'failed') {
       const msg = errorCode
-        ? `Collateral registration failed: ${errorCode}`
-        : 'Collateral registration failed. Please try again.';
+        ? t('loanForm.errors.collateralFailedWithCode', { code: errorCode })
+        : t('loanForm.errors.collateralFailed');
       setPendingError(msg);
       toast.error(msg, {
-        description: 'The transaction did not go through. No collateral was registered.',
+        description: t('loanForm.toast.collateralFailedDescription'),
         action: {
-          label: 'Retry',
+          label: t('common.retry'),
           onClick: () => {
             void registerCollateral();
           },
@@ -268,15 +278,18 @@ export default function LoanForm({ walletAddress, initialCollateralId }: Props) 
       });
       const hash = await submitSignedXdr(signedTxXdr);
       setLoanPendingHash(hash);
-      toast.success('Loan request submitted', {
-        description: `${parseInt(loanAmount).toLocaleString()} stroops against collateral #${collateralId}. Waiting for confirmation…`,
+      toast.success(t('loanForm.toast.loanSubmitted'), {
+        description: t('loanForm.toast.loanSubmittedDescription', {
+          amount: parseInt(loanAmount).toLocaleString(),
+          collateralId,
+        }),
       });
     } catch (e) {
       const { variant, message } = classifyApiError(e);
       toast[variant](message, {
-        description: 'Your loan request was not submitted. Please try again.',
+        description: t('loanForm.toast.loanNotSubmitted'),
         action: {
-          label: 'Retry',
+          label: t('common.retry'),
           onClick: () => {
             void requestLoan();
           },
@@ -290,22 +303,25 @@ export default function LoanForm({ walletAddress, initialCollateralId }: Props) 
   function handleLoanTxTerminal(status: TransactionStatus, errorCode?: string) {
     if (status === 'confirmed' && loanPendingHash) {
       setSuccessLoanId(loanPendingHash);
-      toast.success('Loan requested successfully', {
-        description: `${parseInt(loanAmount).toLocaleString()} stroops against collateral #${collateralId}.`,
+      toast.success(t('loanForm.toast.loanSuccess'), {
+        description: t('loanForm.toast.loanSuccessDescription', {
+          amount: parseInt(loanAmount).toLocaleString(),
+          collateralId,
+        }),
         action: {
-          label: 'View My Loans',
+          label: t('loanForm.actions.viewMyLoans'),
           href: '/loans',
         },
       });
     } else if (status === 'failed') {
       const msg = errorCode
-        ? `Loan request failed: ${errorCode}`
-        : 'Loan request failed. Please try again.';
+        ? t('loanForm.errors.loanFailedWithCode', { code: errorCode })
+        : t('loanForm.errors.loanFailed');
       setPendingError(msg);
       toast.error(msg, {
-        description: 'The transaction did not go through. No loan was requested.',
+        description: t('loanForm.toast.loanFailedDescription'),
         action: {
-          label: 'Retry',
+          label: t('common.retry'),
           onClick: () => {
             void requestLoan();
           },
@@ -326,25 +342,28 @@ export default function LoanForm({ walletAddress, initialCollateralId }: Props) 
     return (
       <div className="bg-white dark:bg-[#1C1008] rounded-2xl p-6 shadow border border-transparent dark:border-gold/20 mt-6">
         <FormSuccess
-          title="Loan Requested!"
+          title={t('loanForm.success.title')}
           summary={
             <div className="space-y-1 text-left">
               <p>
-                <span className="font-medium">Loan ID:</span>{' '}
+                <span className="font-medium">{t('loanForm.success.loanId')}</span>{' '}
                 <span data-testid="success-loan-id">{successLoanId}</span>
               </p>
               <p>
-                <span className="font-medium">Collateral ID:</span> {collateralId}
+                <span className="font-medium">{t('loanForm.success.collateralId')}</span>{' '}
+                {collateralId}
               </p>
               <p>
-                <span className="font-medium">Amount:</span> {parseInt(loanAmount).toLocaleString()}{' '}
-                stroops
+                <span className="font-medium">{t('loanForm.success.amount')}</span>{' '}
+                {t('loanForm.success.amountValue', {
+                  amount: parseInt(loanAmount).toLocaleString(),
+                })}
               </p>
             </div>
           }
           onSubmitAnother={resetToStart}
           viewDetailsHref="/loans"
-          viewDetailsLabel="View My Loans"
+          viewDetailsLabel={t('loanForm.actions.viewMyLoans')}
         />
       </div>
     );
@@ -363,25 +382,25 @@ export default function LoanForm({ walletAddress, initialCollateralId }: Props) 
           }}
         >
           <h2 className="text-xl font-semibold text-brown-700 dark:text-cream-50">
-            1. Register Collateral
+            {t('loanForm.steps.collateral')}
           </h2>
           <ErrorSummary errors={summaryErrors} submitCount={submitCount} />
           <Select
-            label="Animal Type"
+            label={t('loanForm.fields.animalType')}
             value={animalType}
             onChange={(e) => setAnimalType(e.target.value)}
-            helperText="The type of livestock you are pledging as collateral."
+            helperText={t('loanForm.fields.animalTypeHelper')}
             disabled={loading}
           >
             {ANIMAL_TYPES.map((a) => (
-              <option key={a}>{a}</option>
+              <option key={a}>{t(`loanForm.animalTypes.${a}`)}</option>
             ))}
           </Select>
           <Input
             id={COLLATERAL_FIELD_IDS.count}
-            label="Count"
+            label={t('loanForm.fields.count')}
             type="number"
-            placeholder="Number of animals"
+            placeholder={t('loanForm.fields.countPlaceholder')}
             value={count}
             inputMode="numeric"
             min={LIMITS.countMin}
@@ -392,7 +411,10 @@ export default function LoanForm({ walletAddress, initialCollateralId }: Props) 
             onBlur={() => markTouched('count')}
             error={errorFor('count')}
             success={validFor('count')}
-            helperText={`Whole number between ${fmt(LIMITS.countMin)} and ${fmt(LIMITS.countMax)}.`}
+            helperText={t('loanForm.fields.countHelper', {
+              min: fmt(LIMITS.countMin),
+              max: fmt(LIMITS.countMax),
+            })}
             disabled={loading}
           />
           {/* Appraised Value with tooltip — #1095 */}
@@ -402,17 +424,17 @@ export default function LoanForm({ walletAddress, initialCollateralId }: Props) 
                 htmlFor={COLLATERAL_FIELD_IDS.appraisedValue}
                 className="text-sm font-medium text-brown-700"
               >
-                Appraised Value (stroops)
+                {t('loanForm.fields.appraisedValue')}
               </label>
               <FieldTooltip
-                content="Collateral value is the total worth of your animals as determined by the appraiser. Your maximum loan is 70% of this amount."
-                label="What is Appraised Value?"
+                content={t('loanForm.fields.appraisedValueTooltip')}
+                label={t('loanForm.fields.appraisedValueTooltipLabel')}
               />
             </div>
             <Input
               id={COLLATERAL_FIELD_IDS.appraisedValue}
               type="number"
-              placeholder="Total appraised value"
+              placeholder={t('loanForm.fields.appraisedValuePlaceholder')}
               value={appraisedValue}
               inputMode="numeric"
               min={LIMITS.appraisedMin}
@@ -422,7 +444,7 @@ export default function LoanForm({ walletAddress, initialCollateralId }: Props) 
               onBlur={() => markTouched('appraisedValue')}
               error={errorFor('appraisedValue')}
               success={validFor('appraisedValue')}
-              helperText="Whole number of stroops (1 XLM = 10,000,000 stroops). You can borrow up to 70% of this."
+              helperText={t('loanForm.fields.appraisedValueHelper')}
               disabled={loading}
             />
           </div>
@@ -430,20 +452,20 @@ export default function LoanForm({ walletAddress, initialCollateralId }: Props) 
             type="submit"
             disabled={loading || isRateLimited || networkMismatch || !isOnline}
             aria-disabled={loading || isRateLimited || networkMismatch || !isOnline}
-            title={!isOnline ? "You're offline" : undefined}
+            title={!isOnline ? t('common.offline') : undefined}
             className={`w-full ${colors.primary.bg} ${colors.primary.text} py-2.5 rounded-xl font-semibold ${colors.primary.hover} transition ${colors.interactive.disabled} ${colors.interactive.focus} flex items-center justify-center gap-2`}
           >
             {loading ? (
               <>
                 <Spinner />
-                Processing…
+                {t('common.processing')}
               </>
             ) : isRateLimited ? (
-              `Retry in ${retryCountdown}s`
+              t('common.retryIn', { seconds: retryCountdown })
             ) : !isOnline ? (
-              "You're offline"
+              t('common.offline')
             ) : (
-              'Register & Continue'
+              t('loanForm.actions.registerAndContinue')
             )}
           </button>
         </form>
@@ -458,14 +480,14 @@ export default function LoanForm({ walletAddress, initialCollateralId }: Props) 
             }}
           >
             <h2 className="text-xl font-semibold text-brown-700 dark:text-cream-50">
-              2. Request Loan
+              {t('loanForm.steps.loan')}
             </h2>
             <ErrorSummary errors={summaryErrors} submitCount={submitCount} />
             <Input
               id={LOAN_FIELD_IDS.collateralId}
-              label="Collateral ID"
+              label={t('loanForm.fields.collateralId')}
               type="number"
-              placeholder="Your collateral ID"
+              placeholder={t('loanForm.fields.collateralIdPlaceholder')}
               value={collateralId}
               inputMode="numeric"
               min={1}
@@ -475,14 +497,14 @@ export default function LoanForm({ walletAddress, initialCollateralId }: Props) 
               onBlur={() => markTouched('collateralId')}
               error={errorFor('collateralId')}
               success={validFor('collateralId')}
-              helperText="The numeric ID you received after registering collateral."
+              helperText={t('loanForm.fields.collateralIdHelper')}
               disabled={loading}
             />
             <Input
               id={LOAN_FIELD_IDS.loanAmount}
-              label="Loan Amount (stroops)"
+              label={t('loanForm.fields.loanAmount')}
               type="number"
-              placeholder="Amount to borrow"
+              placeholder={t('loanForm.fields.loanAmountPlaceholder')}
               value={loanAmount}
               inputMode="numeric"
               min={LIMITS.loanMin}
@@ -493,7 +515,7 @@ export default function LoanForm({ walletAddress, initialCollateralId }: Props) 
               onBlur={() => markTouched('loanAmount')}
               error={errorFor('loanAmount')}
               success={validFor('loanAmount')}
-              helperText={`Whole number of stroops, minimum ${fmt(LIMITS.loanMin)}. Capped at 70% of your collateral value.`}
+              helperText={t('loanForm.fields.loanAmountHelper', { min: fmt(LIMITS.loanMin) })}
               disabled={loading}
             />
             {/* Interactive loan amount slider with LTV / health factor preview — #1491 */}
@@ -503,11 +525,11 @@ export default function LoanForm({ walletAddress, initialCollateralId }: Props) 
                   htmlFor={LOAN_FIELD_IDS.loanAmountSlider}
                   className="text-sm font-medium text-brown-700 dark:text-cream-50"
                 >
-                  Adjust Loan Amount
+                  {t('loanForm.slider.label')}
                 </label>
                 <span className={`text-xs font-semibold ${zoneStyle.text}`} data-testid="ltv-zone">
                   <span className={`inline-block w-2 h-2 rounded-full mr-1 ${zoneStyle.dot}`} />
-                  {zoneStyle.label}
+                  {t(zoneStyle.labelKey)}
                 </span>
               </div>
               <div className="relative">
@@ -534,17 +556,24 @@ export default function LoanForm({ walletAddress, initialCollateralId }: Props) 
                   value={sliderValue}
                   onChange={(e) => handleSliderChange(e.target.value)}
                   disabled={loading || !hasCollateralValue}
-                  aria-label="Loan amount slider"
+                  aria-label={t('loanForm.slider.ariaLabel')}
                   aria-valuemin={sliderMin}
                   aria-valuemax={sliderMax}
                   aria-valuenow={sliderValue}
-                  aria-valuetext={`${fmt(sliderValue)} stroops, ${(currentLtv * 100).toFixed(1)}% LTV`}
+                  aria-valuetext={t('loanForm.slider.ariaValueText', {
+                    amount: fmt(sliderValue),
+                    ltv: (currentLtv * 100).toFixed(1),
+                  })}
                   className="relative w-full appearance-none bg-transparent cursor-pointer accent-brown-600 disabled:cursor-not-allowed disabled:opacity-50"
                 />
               </div>
               <div className="flex justify-between text-xs text-brown-500 dark:text-cream-200/60">
                 <span>{fmt(sliderMin)}</span>
-                <span>{hasCollateralValue ? fmt(sliderMax) : 'Enter collateral value'}</span>
+                <span>
+                  {hasCollateralValue
+                    ? fmt(sliderMax)
+                    : t('loanForm.slider.enterCollateralValue')}
+                </span>
               </div>
               <div
                 className="flex items-center justify-between text-xs rounded-lg px-3 py-2 bg-cream-100 dark:bg-[#2A1A0C]"
@@ -552,13 +581,13 @@ export default function LoanForm({ walletAddress, initialCollateralId }: Props) 
                 aria-live="polite"
               >
                 <span className="text-brown-600 dark:text-cream-200/80">
-                  LTV:{' '}
+                  {t('loanForm.slider.ltv')}{' '}
                   <span className="font-semibold" data-testid="ltv-value">
                     {hasCollateralValue ? `${(currentLtv * 100).toFixed(1)}%` : '—'}
                   </span>
                 </span>
                 <span className="text-brown-600 dark:text-cream-200/80">
-                  Health Factor:{' '}
+                  {t('loanForm.slider.healthFactor')}{' '}
                   <span className={`font-semibold ${zoneStyle.text}`} data-testid="health-factor">
                     {hasCollateralValue && Number.isFinite(currentHealthFactor)
                       ? currentHealthFactor.toFixed(2)
@@ -571,20 +600,20 @@ export default function LoanForm({ walletAddress, initialCollateralId }: Props) 
               type="submit"
               disabled={loading || isRateLimited || networkMismatch || !isOnline}
               aria-disabled={loading || isRateLimited || networkMismatch || !isOnline}
-              title={!isOnline ? "You're offline" : undefined}
+              title={!isOnline ? t('common.offline') : undefined}
               className={`w-full ${colors.secondary.bg} ${colors.secondary.text} py-2.5 rounded-xl font-semibold ${colors.secondary.hover} transition ${colors.interactive.disabled} ${colors.interactive.focus} flex items-center justify-center gap-2`}
             >
               {loading ? (
                 <>
                   <Spinner />
-                  Processing…
+                  {t('common.processing')}
                 </>
               ) : isRateLimited ? (
-                `Retry in ${retryCountdown}s`
+                t('common.retryIn', { seconds: retryCountdown })
               ) : !isOnline ? (
-                "You're offline"
+                t('common.offline')
               ) : (
-                'Request Loan'
+                t('loanForm.actions.requestLoan')
               )}
             </button>
           </form>

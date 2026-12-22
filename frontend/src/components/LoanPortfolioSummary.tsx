@@ -6,6 +6,7 @@ import EmptyState from '@/components/EmptyState';
 import LoanSummaryCards from '@/components/LoanSummaryCards';
 import { formatXlmFromStroops } from '@/lib/formatMoney';
 import ScrollableTable from '@/components/ScrollableTable';
+import { useI18n } from '@/contexts/I18nContext';
 
 export interface PortfolioLoan {
   id: string;
@@ -27,6 +28,7 @@ type SortKey = 'date' | 'status';
 
 export default function LoanPortfolioSummary({ loans, loading = false }: Props) {
   const router = useRouter();
+  const { t } = useI18n();
   const [sortKey, setSortKey] = useState<SortKey>('date');
   const [page, setPage] = useState(1);
   const pageSize = 8;
@@ -59,12 +61,12 @@ export default function LoanPortfolioSummary({ loans, loading = false }: Props) 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 id="portfolio-heading" className="text-xl font-semibold text-brown">
-            Loan portfolio
+            {t('portfolio.title')}
           </h2>
-          <p className="text-sm text-brown/60">A live summary of your outstanding loans.</p>
+          <p className="text-sm text-brown/60">{t('portfolio.subtitle')}</p>
         </div>
         <label className="flex items-center gap-2 text-sm text-brown/70">
-          Sort by
+          {t('portfolio.sortBy')}
           <select
             value={sortKey}
             onChange={(event) => {
@@ -73,8 +75,8 @@ export default function LoanPortfolioSummary({ loans, loading = false }: Props) 
             }}
             className="rounded-lg border border-brown/30 bg-white px-3 py-2 text-brown"
           >
-            <option value="date">Date</option>
-            <option value="status">Status</option>
+            <option value="date">{t('portfolio.sortDate')}</option>
+            <option value="status">{t('portfolio.sortStatus')}</option>
           </select>
         </label>
       </div>
@@ -82,35 +84,35 @@ export default function LoanPortfolioSummary({ loans, loading = false }: Props) 
       {visibleLoans.length === 0 ? (
         <EmptyState
           illustration="loans"
-          title="No loans yet"
-          description="Your completed and active loans will appear here."
-          ctaLabel="Request a Loan"
+          title={t('portfolio.emptyTitle')}
+          description={t('portfolio.emptyDescription')}
+          ctaLabel={t('portfolio.emptyCta')}
           onCta={() => router.push('/borrow')}
         />
       ) : (
         <div className="rounded-2xl bg-white shadow">
-          <ScrollableTable label="Loan portfolio table" className="rounded-t-2xl">
+          <ScrollableTable label={t('portfolio.tableLabel')} className="rounded-t-2xl">
             <table className="w-full min-w-[640px] text-left text-sm">
-              <caption className="sr-only">Loan portfolio</caption>
+              <caption className="sr-only">{t('portfolio.title')}</caption>
               <thead className="border-b border-brown/10 text-brown/60">
                 <tr>
                   <th scope="col" className="px-4 py-3">
-                    Loan
+                    {t('portfolio.colLoan')}
                   </th>
                   <th scope="col" className="px-4 py-3">
-                    Principal
+                    {t('portfolio.colPrincipal')}
                   </th>
                   <th scope="col" className="px-4 py-3">
-                    Outstanding
+                    {t('portfolio.colOutstanding')}
                   </th>
                   <th scope="col" className="px-4 py-3">
-                    Health
+                    {t('portfolio.colHealth')}
                   </th>
                   <th scope="col" className="px-4 py-3">
-                    Status
+                    {t('portfolio.colStatus')}
                   </th>
                   <th scope="col" className="px-4 py-3">
-                    Date
+                    {t('portfolio.colDate')}
                   </th>
                 </tr>
               </thead>
@@ -140,7 +142,7 @@ export default function LoanPortfolioSummary({ loans, loading = false }: Props) 
           </ScrollableTable>
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-brown/10 px-4 py-3 text-sm">
             <span className="text-brown/60">
-              Page {page} of {pageCount}
+              {t('portfolio.pageOf', { page, pageCount })}
             </span>
             <div className="flex gap-2">
               <button
@@ -149,7 +151,7 @@ export default function LoanPortfolioSummary({ loans, loading = false }: Props) 
                 onClick={() => setPage((current) => Math.max(1, current - 1))}
                 className="rounded-lg border border-brown/20 px-3 py-1 disabled:opacity-40"
               >
-                Previous
+                {t('portfolio.previous')}
               </button>
               <button
                 type="button"
@@ -157,7 +159,7 @@ export default function LoanPortfolioSummary({ loans, loading = false }: Props) 
                 onClick={() => setPage((current) => Math.min(pageCount, current + 1))}
                 className="rounded-lg border border-brown/20 px-3 py-1 disabled:opacity-40"
               >
-                Next
+                {t('portfolio.next')}
               </button>
             </div>
           </div>

@@ -157,8 +157,87 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }
 
+// ─── Translation key registry ─────────────────────────────────────────────────
+//
+// Keys used by the wizard, dashboard and repay flows. Kept here so the
+// `validate-i18n.js` script can verify that every locale file defines the
+// same set of keys (see scripts/validate-i18n.js).
+
+export const REQUIRED_TRANSLATION_KEYS: readonly string[] = [
+  // Wizard flow
+  "wizard.title",
+  "wizard.subtitle",
+  "wizard.step.loanDetails",
+  "wizard.step.collateral",
+  "wizard.step.review",
+  "wizard.next",
+  "wizard.back",
+  "wizard.submit",
+  "wizard.cancel",
+  "wizard.amountLabel",
+  "wizard.amountPlaceholder",
+  "wizard.durationLabel",
+  "wizard.durationPlaceholder",
+  "wizard.collateralLabel",
+  "wizard.collateralPlaceholder",
+  "wizard.reviewTitle",
+  "wizard.reviewAmount",
+  "wizard.reviewDuration",
+  "wizard.reviewCollateral",
+  "wizard.successTitle",
+  "wizard.successMessage",
+  "wizard.errorRequired",
+  "wizard.errorInvalidAmount",
+  // Dashboard flow
+  "dashboard.title",
+  "dashboard.subtitle",
+  "dashboard.totalBorrowed",
+  "dashboard.totalCollateral",
+  "dashboard.activeLoans",
+  "dashboard.noLoans",
+  "dashboard.loading",
+  "dashboard.error",
+  "dashboard.retry",
+  "dashboard.loanStatus.active",
+  "dashboard.loanStatus.repaid",
+  "dashboard.loanStatus.liquidated",
+  "dashboard.loanStatus.pending",
+  "dashboard.viewDetails",
+  "dashboard.repay",
+  // Repay flow
+  "repay.title",
+  "repay.subtitle",
+  "repay.amountLabel",
+  "repay.amountPlaceholder",
+  "repay.outstandingBalance",
+  "repay.remainingAfter",
+  "repay.submit",
+  "repay.cancel",
+  "repay.confirmTitle",
+  "repay.confirmMessage",
+  "repay.successTitle",
+  "repay.successMessage",
+  "repay.errorRequired",
+  "repay.errorInvalidAmount",
+  "repay.errorExceedsBalance",
+  "repay.loading",
+] as const;
+
 // ─── Hook ─────────────────────────────────────────────────────────────────────
 
 export function useI18n(): I18nContextValue {
   return useContext(I18nContext);
+}
+
+/**
+ * Returns the list of required translation keys that are missing from the
+ * currently loaded translation dictionary. Useful for dev-time warnings and
+ * for the `validate-i18n.js` script.
+ */
+export function getMissingTranslationKeys(
+  translations: TranslationDict
+): string[] {
+  return REQUIRED_TRANSLATION_KEYS.filter(
+    (key) => resolvePath(translations, key) === undefined
+  );
 }

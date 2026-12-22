@@ -3,6 +3,7 @@
 import AnimatedCounter from '@/components/AnimatedCounter';
 import Card from '@/components/Card';
 import SkeletonStatCard from '@/components/SkeletonStatCard';
+import { useI18n } from '@/contexts/I18nContext';
 import { formatXlm } from '@/lib/formatMoney';
 
 interface LoanSummary {
@@ -32,33 +33,33 @@ function formatAmount(n: number): string {
 
 const METRICS: {
   key: keyof LoanSummary;
-  label: string;
+  labelKey: string;
   formatter?: (n: number) => string;
-  ariaLabel: string;
+  ariaLabelKey: string;
 }[] = [
   {
     key: 'totalPrincipal',
-    label: 'Total Principal',
+    labelKey: 'loanSummary.totalPrincipal',
     formatter: formatAmount,
-    ariaLabel: 'Total principal in XLM',
+    ariaLabelKey: 'loanSummary.totalPrincipalAria',
   },
   {
     key: 'outstanding',
-    label: 'Outstanding Balance',
+    labelKey: 'loanSummary.outstandingBalance',
     formatter: formatAmount,
-    ariaLabel: 'Outstanding balance in XLM',
+    ariaLabelKey: 'loanSummary.outstandingBalanceAria',
   },
   {
     key: 'interestAccrued',
-    label: 'Interest Accrued',
+    labelKey: 'loanSummary.interestAccrued',
     formatter: formatAmount,
-    ariaLabel: 'Total interest accrued in XLM',
+    ariaLabelKey: 'loanSummary.interestAccruedAria',
   },
   {
     key: 'activeLoanCount',
-    label: 'Active Loans',
+    labelKey: 'loanSummary.activeLoans',
     formatter: (n) => n.toLocaleString(),
-    ariaLabel: 'Number of active loans',
+    ariaLabelKey: 'loanSummary.activeLoansAria',
   },
 ];
 
@@ -74,9 +75,11 @@ const METRICS: {
  * as soon as data or an error state is available. Closes #1205.
  */
 export default function LoanSummaryCards({ summary, loading = false }: LoanSummaryCardsProps) {
+  const { t } = useI18n();
+
   return (
     <section
-      aria-label="Loan summary"
+      aria-label={t('loanSummary.sectionAria')}
       data-print-section="loan-summary"
       className="loan-summary-print"
       /**
@@ -91,16 +94,16 @@ export default function LoanSummaryCards({ summary, loading = false }: LoanSumma
           ? METRICS.map(({ key }) => (
               <SkeletonStatCard key={key} />
             ))
-          : METRICS.map(({ key, label, formatter, ariaLabel }) => (
+          : METRICS.map(({ key, labelKey, formatter, ariaLabelKey }) => (
               <Card key={key} variant="glass">
                 <p className="text-xs font-medium uppercase tracking-wide text-brown/60 dark:text-brown-300/70 mb-1">
-                  {label}
+                  {t(labelKey)}
                 </p>
                 <AnimatedCounter
                   value={summary[key]}
                   formatter={formatter}
                   duration={1000}
-                  aria-label={ariaLabel}
+                  aria-label={t(ariaLabelKey)}
                   className="text-2xl font-bold text-brown dark:text-cream-50"
                 />
               </Card>

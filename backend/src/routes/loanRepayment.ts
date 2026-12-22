@@ -4,6 +4,7 @@ import { config } from '../config';
 import { auditMiddleware } from '../middleware/audit';
 import { writeLimiter } from '../middleware/rateLimit';
 import { timeoutMiddleware } from '../middleware/timeout';
+import { idempotencyMiddleware } from '../middleware/idempotency';
 import { asyncHandler } from '../utils/asyncHandler';
 import { validate, ValidatedRequest } from '../middleware/validate';
 import { submitRepaymentSchema } from '../validators/requestSchemas';

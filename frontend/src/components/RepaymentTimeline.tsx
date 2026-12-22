@@ -1,6 +1,7 @@
 'use client';
 
 import { formatFiat, formatXlm } from '@/lib/formatMoney';
+import { useI18n } from '@/contexts/I18nContext';
 
 interface Installment {
   date: string;
@@ -18,6 +19,8 @@ export default function RepaymentTimeline({
   installments,
   currency = 'XLM',
 }: RepaymentTimelineProps) {
+  const { t, locale } = useI18n();
+
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'paid':
@@ -34,11 +37,11 @@ export default function RepaymentTimeline({
   const getStatusLabel = (status: string) => {
     switch (status) {
       case 'paid':
-        return '✓ Paid';
+        return `✓ ${t('repayment.status.paid')}`;
       case 'overdue':
-        return '⚠ Overdue';
+        return `⚠ ${t('repayment.status.overdue')}`;
       case 'upcoming':
-        return 'Upcoming';
+        return t('repayment.status.upcoming');
       default:
         return status;
     }
@@ -46,7 +49,7 @@ export default function RepaymentTimeline({
 
   const formatDate = (dateString: string) => {
     const date = new Date(dateString);
-    return date.toLocaleDateString('en-US', {
+    return date.toLocaleDateString(locale, {
       month: 'short',
       day: 'numeric',
       year: 'numeric',
@@ -96,8 +99,10 @@ export default function RepaymentTimeline({
                 {installment.status === 'upcoming' && installment.daysUntilDue !== undefined && (
                   <p className="text-xs text-brown/60 mt-1">
                     {installment.daysUntilDue === 0
-                      ? 'Due today'
-                      : `${installment.daysUntilDue} day${installment.daysUntilDue !== 1 ? 's' : ''} remaining`}
+                      ? t('repayment.dueToday')
+                      : t('repayment.daysRemaining', {
+                          count: installment.daysUntilDue,
+                        })}
                   </p>
                 )}
               </div>
@@ -109,19 +114,19 @@ export default function RepaymentTimeline({
       {/* Summary */}
       <div className="mt-6 grid grid-cols-3 gap-2 sm:gap-4 text-center">
         <div className="p-3 bg-success/10 rounded-lg">
-          <p className="text-xs text-brown/70 mb-1">Paid</p>
+          <p className="text-xs text-brown/70 mb-1">{t('repayment.status.paid')}</p>
           <p className="text-lg font-bold text-success">
             {installments.filter((i) => i.status === 'paid').length}
           </p>
         </div>
         <div className="p-3 bg-error/10 rounded-lg">
-          <p className="text-xs text-brown/70 mb-1">Overdue</p>
+          <p className="text-xs text-brown/70 mb-1">{t('repayment.status.overdue')}</p>
           <p className="text-lg font-bold text-error">
             {installments.filter((i) => i.status === 'overdue').length}
           </p>
         </div>
         <div className="p-3 bg-brown/10 rounded-lg">
-          <p className="text-xs text-brown/70 mb-1">Upcoming</p>
+          <p className="text-xs text-brown/70 mb-1">{t('repayment.status.upcoming')}</p>
           <p className="text-lg font-bold text-brown">
             {installments.filter((i) => i.status === 'upcoming').length}
           </p>

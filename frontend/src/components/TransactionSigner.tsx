@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
-import { signTransaction } from '@stellar/freighter-api';
 import { SorobanRpc, Transaction, TransactionBuilder } from '@stellar/stellar-sdk';
+import { useWallet } from '../wallet/WalletContext';
 
 type SignPhase = 'idle' | 'building' | 'signing' | 'submitting' | 'success' | 'error';
 
@@ -13,7 +13,7 @@ interface TransactionSignerProps {
 
 const PHASE_MESSAGES: Record<Exclude<SignPhase, 'idle' | 'success' | 'error'>, string> = {
   building: 'Building transaction…',
-  signing: 'Waiting for you to sign in Freighter…',
+  signing: 'Waiting for you to sign…',
   submitting: 'Submitting transaction to the network…',
 };
 
@@ -27,7 +27,7 @@ function mapSorobanError(err: unknown): string {
   const lower = raw.toLowerCase();
 
   if (lower.includes('user declined') || lower.includes('rejected') || lower.includes('denied')) {
-    return 'Signing was cancelled in Freighter. No transaction was submitted.';
+    return 'Signing was cancelled in your wallet. No transaction was submitted.';
   }
   if (lower.includes('insufficient') || lower.includes('balance')) {
     return 'Insufficient balance to cover the transaction fees or amount.';
@@ -62,6 +62,7 @@ export default function TransactionSigner({
   const [phase, setPhase] = useState<SignPhase>('idle');
   const [error, setError] = useState<string | null>(null);
   const [txHash, setTxHash] = useState<string | null>(null);
+  const { activeAdapter, isConnected } = useWallet();
 
   const explorerUrl = useMemo(() => {
     if (!txHash) return null;
@@ -75,11 +76,15 @@ export default function TransactionSigner({
     setError(null);
     setTxHash(null);
     try {
+      if (!activeAdapter || !isConnected) {
+        throw new Error('No wallet connected. Please connect a wallet first.');
+      }
+
       setPhase('building');
       const tx = await buildTransaction();
 
       setPhase('signing');
-      const signedXdr = await signTransaction(tx.toXDR(), {
+      const signedXdr = await activeAdapter.signTransaction(tx.toXDR(), {
         networkPassphrase,
       });
 
@@ -99,7 +104,7 @@ export default function TransactionSigner({
       setError(mapSorobanError(err));
       setPhase('error');
     }
-  }, [buildTransaction, networkPassphrase, rpcUrl, onSuccess]);
+  }, [activeAdapter, isConnected, buildTransaction, networkPassphrase, rpcUrl, onSuccess]);
 
   return (
     <div className="transaction-signer">
@@ -141,7 +146,7 @@ export default function TransactionSigner({
         </div>
       )}
 
-      <button type="button" onClick={handleSign} disabled={isBusy}>
+      <button type="button" onClick={handleSign} disabled={isBusy || !activeAdapter || !isConnected}>
         {isBusy ? 'Processing…' : 'Sign Transaction'}
       </button>
     </div>

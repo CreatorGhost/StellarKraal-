@@ -1,4 +1,5 @@
 import EmptyState from "./EmptyState";
+import { useI18n } from "../i18n/I18nContext";
 
 interface Props {
   onViewLoans: () => void;
@@ -17,12 +18,13 @@ const RepaymentIllustration = () => (
 );
 
 export default function RepaymentEmptyState({ onViewLoans }: Props) {
+  const { t } = useI18n();
   return (
     <EmptyState
       illustration={<RepaymentIllustration />}
-      heading="No repayment history"
-      message="Once you make a repayment, your history will appear here. Keep your health factor in check!"
-      action={{ label: "View Loans", onClick: onViewLoans }}
+      heading={t("repayment.emptyState.heading")}
+      message={t("repayment.emptyState.message")}
+      action={{ label: t("repayment.emptyState.action"), onClick: onViewLoans }}
     />
   );
 }

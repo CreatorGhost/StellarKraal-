@@ -12,6 +12,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useReducedMotion } from 'framer-motion';
+import { useI18n } from '@/contexts/I18nContext';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -83,6 +84,7 @@ interface RepaymentCountdownProps {
  * screen readers every 60 seconds to avoid excessive announcements.
  */
 export default function RepaymentCountdown({ deadline, className = '' }: RepaymentCountdownProps) {
+  const { t } = useI18n();
   const deadlineDate = new Date(deadline);
   const reducedMotion = useReducedMotion();
 
@@ -107,11 +109,11 @@ export default function RepaymentCountdown({ deadline, className = '' }: Repayme
       if (lastAnnouncedMinRef.current !== currentMin) {
         lastAnnouncedMinRef.current = currentMin;
         if (next.overdue) {
-          setSrAnnouncement('Repayment deadline passed. Loan is overdue.');
+          setSrAnnouncement(t('repaymentCountdown.srOverdue'));
         } else {
           const { days, hours, minutes } = next;
           setSrAnnouncement(
-            `Repayment deadline in ${days} days, ${hours} hours, ${minutes} minutes.`
+            t('repaymentCountdown.srRemaining', { days, hours, minutes })
           );
         }
       }
@@ -138,23 +140,27 @@ export default function RepaymentCountdown({ deadline, className = '' }: Repayme
       data-testid="repayment-countdown"
     >
       <p className="text-xs font-medium text-brown/50 dark:text-cream/50 mb-1 uppercase tracking-wide">
-        Repayment Deadline
+        {t('repaymentCountdown.title')}
       </p>
 
       {remaining.overdue ? (
         <p
           className={`text-2xl font-bold tabular-nums ${textClass}`}
-          aria-label="Repayment overdue"
+          aria-label={t('repaymentCountdown.overdueAria')}
           data-testid="countdown-overdue"
         >
-          Overdue
+          {t('repaymentCountdown.overdue')}
         </p>
       ) : (
         <p
           className={`text-2xl font-bold tabular-nums tracking-widest ${textClass} ${
             !reducedMotion && urgency !== 'normal' ? 'motion-safe:animate-pulse' : ''
           }`}
-          aria-label={`${remaining.days} days ${remaining.hours} hours ${remaining.minutes} minutes remaining`}
+          aria-label={t('repaymentCountdown.remainingAria', {
+            days: remaining.days,
+            hours: remaining.hours,
+            minutes: remaining.minutes,
+          })}
           data-testid="countdown-display"
         >
           {pad(remaining.days)}:{pad(remaining.hours)}:{pad(remaining.minutes)}
@@ -163,24 +169,24 @@ export default function RepaymentCountdown({ deadline, className = '' }: Repayme
 
       <p className="text-xs text-brown/50 dark:text-cream/50 mt-1">
         {remaining.overdue
-          ? `Due date was ${formattedDeadline}`
-          : `Due ${formattedDeadline} · DD:HH:MM`}
+          ? t('repaymentCountdown.dueDateWas', { date: formattedDeadline })
+          : t('repaymentCountdown.dueDate', { date: formattedDeadline })}
       </p>
 
       {/* Urgency label */}
       {urgency === 'amber' && (
         <p className="text-xs font-medium text-amber-600 dark:text-amber-400 mt-2" role="alert">
-          ⚠ Less than 3 days remaining — repay soon
+          {t('repaymentCountdown.amberWarning')}
         </p>
       )}
       {(urgency === 'red') && (
         <p className="text-xs font-medium text-red-600 dark:text-red-400 mt-2" role="alert">
-          🔴 Less than 24 hours remaining — repay immediately
+          {t('repaymentCountdown.redWarning')}
         </p>
       )}
       {urgency === 'overdue' && (
         <p className="text-xs font-medium text-red-700 dark:text-red-500 mt-2" role="alert">
-          🔴 This loan is overdue — action required
+          {t('repaymentCountdown.overdueWarning')}
         </p>
       )}
 

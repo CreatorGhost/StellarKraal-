@@ -4,13 +4,22 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import Modal from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { useWallet } from '@/context/WalletContext';
-import { loadFreighter } from '@/lib/freighter';
+import {
+  WALLET_ADAPTERS,
+  getWalletAdapter,
+  type WalletAdapter,
+  type WalletId,
+} from '@/lib/walletAdapters';
 
 export const WALLET_STORAGE_KEY = 'stellarkraal_wallet';
 
 const DEFAULT_NETWORK = 'testnet';
 const EXTENSION_NOT_INSTALLED =
   'Freighter extension is not installed. Install Freighter to connect your wallet.';
+
+function extensionNotInstalledMessage(adapter: WalletAdapter): string {
+  return `${adapter.name} is not available. Install ${adapter.name} to connect your wallet.`;
+}
 
 export interface ConnectWalletModalProps {
   open: boolean;
@@ -31,14 +40,14 @@ function networkLabel(network: string): string {
   return network.charAt(0).toUpperCase() + network.slice(1);
 }
 
-function getErrorMessage(error: unknown): string {
+function getErrorMessage(error: unknown, walletName = 'Freighter'): string {
   if (error instanceof Error && error.message.trim()) return error.message;
   if (typeof error === 'string' && error.trim()) return error;
   if (typeof error === 'object' && error !== null && 'message' in error) {
     const message = error.message;
     if (typeof message === 'string' && message.trim()) return message;
   }
-  return 'Unable to connect to Freighter. Please try again.';
+  return `Unable to connect to ${walletName}. Please try again.`;
 }
 
 function isExtensionError(message: string): boolean {
@@ -81,12 +90,16 @@ export function ConnectWalletModal({
     connect,
     disconnect,
   } = useWallet();
-  const [freighterInstalled, setFreighterInstalled] = useState<boolean | null>(null);
+  const [selectedWalletId, setSelectedWalletId] = useState<WalletId>('freighter');
+  const [walletAvailable, setWalletAvailable] = useState<boolean | null>(null);
   const [isConnecting, setIsConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const mountedRef = useRef(true);
   const requestIdRef = useRef(0);
   const detectionRef = useRef<Promise<boolean> | null>(null);
+
+  const selectedAdapter = getWalletAdapter(selectedWalletId);
+  const selectedWalletName = selectedAdapter.name;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -96,45 +109,50 @@ export function ConnectWalletModal({
     };
   }, []);
 
-  const checkFreighter = useCallback(async (): Promise<boolean> => {
-    if (detectionRef.current) return detectionRef.current;
+  const checkWallet = useCallback(
+    async (adapter: WalletAdapter): Promise<boolean> => {
+      if (detectionRef.current) return detectionRef.current;
 
-    const request = (async () => {
-      try {
-        const freighter = await loadFreighter();
-        const result = await freighter.isConnected();
-        const installed =
-          typeof result === 'boolean'
-            ? result
-            : typeof result === 'object' && result !== null && 'isConnected' in result
-              ? result.isConnected === true
-              : false;
-        if (mountedRef.current) {
-          setFreighterInstalled(installed);
-          setError(installed ? null : EXTENSION_NOT_INSTALLED);
+      const request = (async () => {
+        try {
+          const installed = await adapter.isAvailable();
+          if (mountedRef.current) {
+            setWalletAvailable(installed);
+            setError(installed ? null : extensionNotInstalledMessage(adapter));
+          }
+          return installed;
+        } catch (connectionError) {
+          const message = getErrorMessage(connectionError, adapter.name);
+          const extensionMissing = isExtensionError(message);
+          if (mountedRef.current) {
+            if (extensionMissing) setWalletAvailable(false);
+            setError(extensionMissing ? extensionNotInstalledMessage(adapter) : message);
+          }
+          return false;
         }
-        return installed;
-      } catch (connectionError) {
-        const message = getErrorMessage(connectionError);
-        const extensionMissing = isExtensionError(message);
-        if (mountedRef.current) {
-          if (extensionMissing) setFreighterInstalled(false);
-          setError(extensionMissing ? EXTENSION_NOT_INSTALLED : message);
-        }
-        return false;
-      }
-    })();
+      })();
 
-    detectionRef.current = request.finally(() => {
-      detectionRef.current = null;
-    });
-    return detectionRef.current;
-  }, []);
+      detectionRef.current = request.finally(() => {
+        detectionRef.current = null;
+      });
+      return detectionRef.current;
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!open) return;
-    void checkFreighter();
-  }, [checkFreighter, open]);
+    void checkWallet(selectedAdapter);
+  }, [checkWallet, open, selectedAdapter]);
+
+  function handleSelectWallet(walletId: WalletId) {
+    if (walletId === selectedWalletId) return;
+    requestIdRef.current += 1;
+    setIsConnecting(false);
+    setError(null);
+    setWalletAvailable(null);
+    setSelectedWalletId(walletId);
+  }
 
   function isCurrentRequest(requestId: number): boolean {
     return mountedRef.current && requestId === requestIdRef.current;
@@ -143,26 +161,27 @@ export function ConnectWalletModal({
   async function handleConnect() {
     if (isConnecting) return;
 
+    const adapter = selectedAdapter;
     const requestId = ++requestIdRef.current;
     setIsConnecting(true);
     setError(null);
 
     try {
-      const installed = await checkFreighter();
+      const installed = await checkWallet(adapter);
       if (!installed || !isCurrentRequest(requestId)) return;
 
-      const connectedAddress = await connect();
+      const connectedAddress = await connect(adapter.id);
       if (!isCurrentRequest(requestId)) return;
       if (!connectedAddress) {
-        throw new Error('Freighter did not return a wallet address. Please try again.');
+        throw new Error(`${adapter.name} did not return a wallet address. Please try again.`);
       }
       notifyConnected(onConnected, connectedAddress);
     } catch (connectionError) {
       if (!isCurrentRequest(requestId)) return;
-      const message = getErrorMessage(connectionError);
+      const message = getErrorMessage(connectionError, adapter.name);
       if (isExtensionError(message)) {
-        setFreighterInstalled(false);
-        setError(EXTENSION_NOT_INSTALLED);
+        setWalletAvailable(false);
+        setError(extensionNotInstalledMessage(adapter));
       } else {
         setError(message);
       }
@@ -185,13 +204,13 @@ export function ConnectWalletModal({
     onClose();
   }
 
-  const isChecking = freighterInstalled === null && !error;
+  const isChecking = walletAvailable === null && !error;
 
   return (
     <Modal
       open={open}
       onClose={handleClose}
-      title="Connect Freighter Wallet"
+      title="Connect Wallet"
       titleId={titleId}
       size="sm"
     >
@@ -220,11 +239,11 @@ export function ConnectWalletModal({
               aria-live="assertive"
               className="rounded-xl border border-[color:var(--token-warning)] bg-[color:var(--token-warning-subtle)] px-4 py-3 text-sm text-[color:var(--token-text)]"
             >
-              <p className="font-semibold">Network mismatch: wrong Freighter network</p>
+              <p className="font-semibold">Network mismatch: wrong wallet network</p>
               <p className="mt-1">
-                Freighter is connected to {networkLabel(connectedNetwork)}. This app expects{' '}
-                {expectedNetworkLabel}. Please switch to {expectedNetworkLabel} in Freighter and try
-                again.
+                Your wallet is connected to {networkLabel(connectedNetwork)}. This app expects{' '}
+                {expectedNetworkLabel}. Please switch to {expectedNetworkLabel} in your wallet and
+                try again.
               </p>
             </div>
           ) : null}
@@ -234,8 +253,10 @@ export function ConnectWalletModal({
         </div>
       ) : isConnecting ? (
         <div className="space-y-4" aria-live="polite" aria-busy="true">
-          <p className="text-sm text-[color:var(--token-text-subtle)]">Connecting to Freighter…</p>
-          <Button isLoading aria-label="Connecting to Freighter wallet" fullWidth>
+          <p className="text-sm text-[color:var(--token-text-subtle)]">
+            Connecting to {selectedWalletName}…
+          </p>
+          <Button isLoading aria-label={`Connecting to ${selectedWalletName} wallet`} fullWidth>
             Connect Wallet
           </Button>
         </div>
@@ -246,14 +267,14 @@ export function ConnectWalletModal({
           className="space-y-4 rounded-xl border border-[color:var(--token-danger)] bg-[color:var(--token-danger-subtle)] px-4 py-3 text-sm"
         >
           <p className="font-semibold text-[color:var(--token-danger)]">{error}</p>
-          {freighterInstalled === false ? (
+          {walletAvailable === false && selectedAdapter.installUrl ? (
             <a
-              href="https://freighter.app"
+              href={selectedAdapter.installUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-block font-semibold text-[color:var(--token-accent)] underline"
             >
-              Install Freighter
+              Install {selectedWalletName}
             </a>
           ) : null}
           <Button variant="secondary" onClick={handleConnect} fullWidth>
@@ -262,11 +283,37 @@ export function ConnectWalletModal({
         </div>
       ) : (
         <div className="space-y-4">
+          <div
+            role="radiogroup"
+            aria-label="Select a wallet"
+            className="grid grid-cols-2 gap-2"
+          >
+            {WALLET_ADAPTERS.map((adapter) => {
+              const isSelected = adapter.id === selectedWalletId;
+              return (
+                <button
+                  key={adapter.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={isSelected}
+                  data-testid={`wallet-option-${adapter.id}`}
+                  onClick={() => handleSelectWallet(adapter.id)}
+                  className={`rounded-xl border px-3 py-2 text-sm font-semibold transition-colors ${
+                    isSelected
+                      ? 'border-[color:var(--token-accent)] bg-[color:var(--token-accent-subtle)] text-[color:var(--token-text)]'
+                      : 'border-[color:var(--token-border)] bg-[color:var(--token-surface-raised)] text-[color:var(--token-text-muted)]'
+                  }`}
+                >
+                  {adapter.name}
+                </button>
+              );
+            })}
+          </div>
           <div className="rounded-xl border border-[color:var(--token-border)] bg-[color:var(--token-surface-raised)] px-4 py-3 text-sm text-[color:var(--token-text)]">
             <p className="font-semibold">Public-key access only</p>
             <p className="mt-1 text-[color:var(--token-text-muted)]">
               StellarKraal can read your public wallet address to identify your account. Your private
-              key never leaves Freighter and this app cannot access it.
+              key never leaves {selectedWalletName} and this app cannot access it.
             </p>
           </div>
           {isChecking ? (
@@ -275,11 +322,11 @@ export function ConnectWalletModal({
               aria-live="polite"
               className="text-sm text-[color:var(--token-text-subtle)]"
             >
-              Checking for Freighter…
+              Checking for {selectedWalletName}…
             </div>
           ) : (
             <p className="text-sm text-[color:var(--token-text-subtle)]">
-              Connect your Freighter wallet to continue.
+              Connect your {selectedWalletName} wallet to continue.
             </p>
           )}
           <p className="text-sm text-[color:var(--token-text-muted)]">

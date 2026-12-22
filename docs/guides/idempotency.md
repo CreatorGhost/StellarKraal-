@@ -16,7 +16,7 @@ With an idempotency key the server stores the original response for 24 hours. An
 
 | Endpoint | Required | Notes |
 |----------|----------|-------|
-| `POST /api/loan/repay` | **Yes** | Returns `400` if the header is absent |
+| `POST /api/loan/repay` | **Yes** | Returns `400` if the header is absent; enforced by `middleware/idempotency.ts` on `routes/loanRepayment.ts` |
 | All other `POST` endpoints | No | Optional but harmless to include |
 
 ---
@@ -59,13 +59,19 @@ curl -X POST https://api.stellarkraal.example.com/api/loan/repay \
 
 ## How replay works
 
-When the server receives a request whose `Idempotency-Key` matches a cached entry:
+When the server receives a request whose `Idempotency-Key` matches a stored entry:
 
 1. It returns the **original HTTP status code and body** immediately.
 2. It sets the response header `X-Idempotent-Replayed: true`.
 3. No Soroban transaction is rebuilt or submitted.
 
 The 24-hour TTL starts from the first successful storage of the key. After expiry the entry is evicted and the key can be reused (though reuse after expiry is not recommended).
+
+### Concurrent duplicate requests
+
+If two requests with the same `Idempotency-Key` arrive at the same time (for example, a client retry fired before the first response returned), only **one** of them executes the repayment logic. The key is reserved atomically when the first request is accepted, so the second request waits for the in-flight request to finish and then receives the same stored response with `X-Idempotent-Replayed: true`. The loan is never repaid twice, and only one Soroban transaction is built and submitted.
+
+If the first request fails before producing a response (for example, a validation error or an upstream timeout), the reservation is released and the key may be retried.
 
 ```
 First request                    Retry (same key, within 24 h)
@@ -83,6 +89,8 @@ Idempotency-Key: <key>   →  →   Idempotency-Key: <key>
 
 ### Missing header
 
+`POST /api/loan/repay` rejects requests without an `Idempotency-Key` header before any repayment logic runs:
+
 ```http
 HTTP/1.1 400 Bad Request
 Content-Type: application/json
@@ -91,6 +99,8 @@ Content-Type: application/json
   "error": "Idempotency-Key header is required for repay requests"
 }
 ```
+
+The same `400` is returned when the header is present but blank (whitespace only).
 
 ### Invalid header value (empty string)
 
@@ -137,17 +147,19 @@ async function submitRepayment(borrower: string, loanId: number, amount: number)
 
 ## Implementation details
 
-The idempotency cache is backed by an **in-process `Map`** in `backend/src/middleware/idempotency.ts`. Entries are keyed by the raw header value and store:
+The idempotency middleware lives in `backend/src/middleware/idempotency.ts` and is applied to the repay router in `backend/src/routes/loanRepayment.ts`. Stored responses are persisted in the **database** (the `idempotency_keys` table), keyed by the raw header value, and record:
 
 | Field | Description |
 |-------|-------------|
+| `key` | Raw `Idempotency-Key` header value (unique) |
 | `status` | Original HTTP status code |
 | `body` | Original JSON response body |
-| `createdAt` | Unix timestamp (ms) of first storage |
+| `created_at` | Timestamp of first storage |
+| `expires_at` | Timestamp after which the entry is evicted (24 h TTL) |
 
-TTL is enforced lazily: entries are checked and evicted on read, not on a background timer.
+Because the store is database-backed, keys are **shared across all backend instances**, so a retry can be served by any process behind a load balancer. Expired entries are ignored on read and cleaned up periodically.
 
-> **Note:** Because the store is in-process, idempotency keys are **not shared across multiple backend instances**. If you run more than one backend process behind a load balancer, use sticky sessions or replace the in-memory store with a distributed cache (Redis, DynamoDB) to ensure the same key always reaches the same instance.
+Concurrent requests with the same key are serialised by a unique constraint on `key`: the first request inserts a reservation row, and any duplicate that arrives while it is in flight waits for the stored response instead of executing the repayment again.
 
 ---
 

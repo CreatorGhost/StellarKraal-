@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useWallet } from "@/hooks/useWallet";
 import Spinner from "@/components/Spinner";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import { WALLET_ADAPTERS, type WalletId } from "@/lib/wallets";
 
 interface Props {
   onConnect: (address: string) => void;
@@ -32,12 +33,87 @@ interface Props {
  * Freighter flow — #1356: detection shows an install prompt when the extension
  * is missing, connect requests permission and stores the public key in context,
  * and disconnect clears wallet state and redirects unauthenticated users.
+ *
+ * #1718: multi-wallet support via the shared adapter interface. The selected
+ * wallet (Freighter, xBull, Albedo, Lobstr) drives detection, install prompts,
+ * loading copy and error messages instead of assuming Freighter.
  */
 export default function WalletConnect({ onConnect }: Props) {
-  const { address, freighterInstalled, connecting, error, connect, disconnect } =
-    useWallet();
+  const {
+    address,
+    walletId,
+    walletInstalled,
+    connecting,
+    error,
+    connect,
+    disconnect,
+  } = useWallet();
   const [confirmDisconnectOpen, setConfirmDisconnectOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+
+  const adapter = WALLET_ADAPTERS[walletId as WalletId] ?? WALLET_ADAPTERS.freighter;
+  const walletName = adapter.name;
+======>>> REPLACE
+<<<<<<< SEARCH
+  // While Freighter detection is still in progress, render nothing.
+  if (freighterInstalled === null) return null;
+
+  // ── Freighter not installed ──────────────────────────────────────────────
+  if (!freighterInstalled) {
+    return (
+      <div
+        className="mb-6 rounded-xl border border-[color:var(--token-border-strong)] bg-[color:var(--token-surface)] px-4 py-3 text-sm"
+        role="alert"
+        aria-live="polite"
+      >
+        <p className="font-semibold text-[color:var(--token-text)] mb-1">
+          Freighter wallet not detected
+        </p>
+        <p className="text-[color:var(--token-text-muted)] mb-2">
+          Install the Freighter browser extension to connect your wallet and
+          interact on-chain.
+        </p>
+        <a
+          href="https://www.freighter.app/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-[color:var(--token-accent)] underline hover:opacity-80 transition-opacity"
+        >
+          Install Freighter →
+        </a>
+      </div>
+    );
+  }
+=======
+  // While wallet detection is still in progress, render nothing.
+  if (walletInstalled === null) return null;
+
+  // ── Selected wallet not installed ────────────────────────────────────────
+  if (!walletInstalled) {
+    return (
+      <div
+        className="mb-6 rounded-xl border border-[color:var(--token-border-strong)] bg-[color:var(--token-surface)] px-4 py-3 text-sm"
+        role="alert"
+        aria-live="polite"
+      >
+        <p className="font-semibold text-[color:var(--token-text)] mb-1">
+          {walletName} wallet not detected
+        </p>
+        <p className="text-[color:var(--token-text-muted)] mb-2">
+          {adapter.installHint ??
+            `Install the ${walletName} wallet to connect and interact on-chain.`}
+        </p>
+        <a
+          href={adapter.installUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-[color:var(--token-accent)] underline hover:opacity-80 transition-opacity"
+        >
+          Install {walletName} →
+        </a>
+      </div>
+    );
+  }
 
   useEffect(() => {
     if (address) onConnect(address);
@@ -147,7 +223,7 @@ export default function WalletConnect({ onConnect }: Props) {
         <ConfirmDialog
           open={confirmDisconnectOpen}
           title="Disconnect wallet?"
-          message="You'll need to reconnect Freighter to view your loans and collateral again. Your session will end."
+          message={`You'll need to reconnect ${walletName} to view your loans and collateral again. Your session will end.`}
           confirmLabel="Disconnect"
           cancelLabel="Cancel"
           variant="destructive"
@@ -177,7 +253,7 @@ export default function WalletConnect({ onConnect }: Props) {
           Connecting…
         </button>
         <p className="mt-2 text-xs text-[color:var(--token-text-muted)]">
-          Approve the connection request in your Freighter wallet to continue.
+          Approve the connection request in your {walletName} wallet to continue.
         </p>
       </div>
     );
@@ -207,7 +283,7 @@ export default function WalletConnect({ onConnect }: Props) {
         </div>
         {isNetworkMismatch && (
           <p className="mb-2 text-xs text-[color:var(--token-text-muted)]">
-            Open Freighter, switch to the correct Stellar network, then retry.
+            Open {walletName}, switch to the correct Stellar network, then retry.
           </p>
         )}
         <button
@@ -238,7 +314,7 @@ export default function WalletConnect({ onConnect }: Props) {
           focus-visible:outline-none focus-visible:ring-2
           focus-visible:ring-[color:var(--token-accent)] focus-visible:ring-offset-1
           disabled:opacity-50 disabled:cursor-not-allowed"
-        aria-label="Connect Freighter wallet"
+        aria-label={`Connect ${walletName} wallet`}
       >
         Connect Wallet
       </button>

@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { useI18n } from "@/contexts/I18nContext";
 
 interface Props {
   outstandingBalance: number;
@@ -12,6 +13,7 @@ interface Props {
  * outstanding balance paired with a precise text input, kept in sync.
  */
 export default function RepaySlider({ outstandingBalance, onChange, initialAmount = 0 }: Props) {
+  const { t } = useI18n();
   const [amount, setAmount] = useState(initialAmount);
 
   const percent =
@@ -33,7 +35,7 @@ export default function RepaySlider({ outstandingBalance, onChange, initialAmoun
     <div className="space-y-2">
       <div className="flex justify-between text-xs text-brown/60 dark:text-cream/60">
         <span>0%</span>
-        <span aria-live="polite">{percent}% of balance</span>
+        <span aria-live="polite">{t("repay.slider.percentOfBalance", { percent })}</span>
         <span>100%</span>
       </div>
       <input
@@ -42,7 +44,7 @@ export default function RepaySlider({ outstandingBalance, onChange, initialAmoun
         max={100}
         value={percent}
         onChange={(e) => updateFromPercent(parseInt(e.target.value))}
-        aria-label="Repayment percentage of outstanding balance"
+        aria-label={t("repay.slider.percentAriaLabel")}
         className="w-full accent-gold"
       />
       <input
@@ -51,8 +53,8 @@ export default function RepaySlider({ outstandingBalance, onChange, initialAmoun
         max={outstandingBalance}
         value={amount}
         onChange={(e) => updateFromAmount(e.target.value)}
-        aria-label="Precise repayment amount"
-        placeholder="Amount (stroops)"
+        aria-label={t("repay.slider.amountAriaLabel")}
+        placeholder={t("repay.slider.amountPlaceholder")}
         className="w-full border border-brown/30 dark:border-gold/40 rounded-lg px-3 py-2 bg-white dark:bg-[#2A1A08] text-brown dark:text-cream placeholder:text-brown/40 dark:placeholder:text-cream/40 focus:outline-none focus:ring-2 focus:ring-gold"
       />
     </div>

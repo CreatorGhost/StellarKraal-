@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { ArrowUpRight, Beef, ClipboardList, ShieldAlert, type LucideIcon } from 'lucide-react';
 import { formatXlmFromStroops } from '@/lib/formatMoney';
+import { useI18n } from '@/contexts/I18nContext';
 import type { BorrowerLoan } from '@/hooks/useBorrowerPortfolio';
 import type { Collateral } from '@/hooks/useCollateral';
 
@@ -21,6 +22,7 @@ interface MetricCardProps {
   icon: LucideIcon;
   tone: 'positive' | 'neutral' | 'critical';
   loading: boolean;
+  loadingLabel: string;
 }
 
 const TONE_STYLES = {
@@ -49,13 +51,14 @@ function MetricCard({
   icon: Icon,
   tone,
   loading,
+  loadingLabel,
 }: MetricCardProps) {
   const styles = TONE_STYLES[tone];
 
   return (
     <Link
       href={href}
-      aria-label={`${label}: ${loading ? 'loading' : value}. ${description}`}
+      aria-label={`${label}: ${loading ? loadingLabel : value}. ${description}`}
       aria-busy={loading}
       className={`group flex min-w-0 items-center gap-4 rounded-2xl border bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--token-accent)] ${styles.border}`}
     >
@@ -84,6 +87,7 @@ export default function DashboardMetricStrip({
   atRiskCount,
   loading = false,
 }: Props) {
+  const { t } = useI18n();
   const activeLoanCount = loans.filter(
     (loan) => !['repaid', 'liquidated'].includes(loan.status.toLowerCase()),
   ).length;
@@ -92,35 +96,44 @@ export default function DashboardMetricStrip({
     0,
   );
 
+  const loadingLabel = t('dashboard.metrics.loading');
+
   return (
-    <section aria-label="Portfolio summary" className="mb-6 px-4">
+    <section aria-label={t('dashboard.metrics.sectionLabel')} className="mb-6 px-4">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <MetricCard
-          label="Active loans"
+          label={t('dashboard.metrics.activeLoans.label')}
           value={String(activeLoanCount)}
-          description="View your loan portfolio"
+          description={t('dashboard.metrics.activeLoans.description')}
           href="/loans"
           icon={ClipboardList}
           tone="positive"
           loading={loading}
+          loadingLabel={loadingLabel}
         />
         <MetricCard
-          label="Total collateral value"
+          label={t('dashboard.metrics.collateralValue.label')}
           value={formatXlmFromStroops(totalCollateralValue)}
-          description="View pledged and available collateral"
+          description={t('dashboard.metrics.collateralValue.description')}
           href="/collateral"
           icon={Beef}
           tone="neutral"
           loading={loading}
+          loadingLabel={loadingLabel}
         />
         <MetricCard
-          label="At-risk loans"
+          label={t('dashboard.metrics.atRiskLoans.label')}
           value={String(atRiskCount)}
-          description={atRiskCount > 0 ? 'Health factor needs attention' : 'No loans need attention'}
+          description={
+            atRiskCount > 0
+              ? t('dashboard.metrics.atRiskLoans.descriptionAtRisk')
+              : t('dashboard.metrics.atRiskLoans.descriptionHealthy')
+          }
           href="/loans"
           icon={ShieldAlert}
           tone={atRiskCount > 0 ? 'critical' : 'positive'}
           loading={loading}
+          loadingLabel={loadingLabel}
         />
       </div>
     </section>

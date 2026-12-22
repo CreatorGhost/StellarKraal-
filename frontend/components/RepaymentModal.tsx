@@ -1,4 +1,5 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react';
+import { useI18n } from '../contexts/I18nContext';
 
 interface RepaymentModalProps {
   isOpen: boolean;
@@ -23,9 +24,11 @@ export default function RepaymentModal({
   onClose,
   onConfirm,
   amount,
-  title = 'Confirm repayment',
+  title,
   children,
 }: RepaymentModalProps) {
+  const { t } = useI18n();
+  const modalTitle = title ?? t('repayment.modal.title');
   const modalRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
 
@@ -108,11 +111,11 @@ export default function RepaymentModal({
         className="w-full max-w-md rounded-lg bg-white p-6 shadow-xl outline-none"
       >
         <h2 id="repayment-modal-title" className="text-lg font-semibold">
-          {title}
+          {modalTitle}
         </h2>
         {amount && (
           <p className="mt-2 text-sm text-gray-600">
-            Amount: <span className="font-medium">{amount}</span>
+            {t('repayment.modal.amount')}: <span className="font-medium">{amount}</span>
           </p>
         )}
         {children}
@@ -122,14 +125,14 @@ export default function RepaymentModal({
             onClick={onClose}
             className="rounded-md border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
           >
-            Cancel
+            {t('common.cancel')}
           </button>
           <button
             type="button"
             onClick={onConfirm}
             className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
           >
-            Confirm
+            {t('common.confirm')}
           </button>
         </div>
       </div>
