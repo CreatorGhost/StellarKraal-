@@ -85,7 +85,7 @@ const envSchema = z.object({
     .default('300000'),
   // Node environment
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
-  // Frontend URL for CORS
+  // Frontend URL for CORS. Required in production unless ALLOWED_ORIGINS is set.
   FRONTEND_URL: z.string().url('FRONTEND_URL must be a valid URL').optional(),
   // Comma-separated list of allowed CORS origins.
   // Wildcard "*" is rejected in production.
@@ -188,6 +188,11 @@ if (parsed.data.NODE_ENV === 'production') {
   ];
 
   const missingProd = productionRequired.filter(({ key }) => !parsed.data[key]);
+
+  // CORS must never fall back to a permissive policy in production (#476).
+  if (!parsed.data.FRONTEND_URL && !parsed.data.ALLOWED_ORIGINS) {
+    missingProd.push({ key: 'FRONTEND_URL', label: 'FRONTEND_URL (or ALLOWED_ORIGINS)' });
+  }
 
   if (missingProd.length > 0) {
     const lines: string[] = ['\n❌ Missing required variables for production\n'];

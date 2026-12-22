@@ -200,3 +200,82 @@ describe("corsMiddleware allowlist — per-environment origin enforcement (#1522
     expect(() => parseAllowedOrigins("*")).toThrow(/wildcard.*not permitted in production/i);
   });
 });
+
+describe("corsMiddleware rejects non-allowlisted origins (#476)", () => {
+  const saved = {
+    NODE_ENV: process.env.NODE_ENV,
+    ALLOWED_ORIGINS: process.env.ALLOWED_ORIGINS,
+    FRONTEND_URL: process.env.FRONTEND_URL,
+  };
+
+  afterEach(() => {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  });
+
+  function loadApp(env: Record<string, string | undefined>) {
+    for (const [k, v] of Object.entries(env)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    let mw: typeof corsMiddleware = corsMiddleware;
+    jest.isolateModules(() => {
+      // The real logger loads config, which exits when production secrets are absent.
+      jest.doMock("../utils/logger", () => ({
+        __esModule: true,
+        default: { warn: jest.fn(), info: jest.fn(), error: jest.fn(), debug: jest.fn() },
+      }));
+      mw = require("./cors").corsMiddleware;
+    });
+    const app = express();
+    app.use(mw);
+    app.get("/api/v1/loans", (_req, res) => res.json({ ok: true }));
+    return app;
+  }
+
+  const FRONTEND = "https://app.stellarkraal.example.com";
+
+  it("returns 403 for an arbitrary origin when FRONTEND_URL is set", async () => {
+    const app = loadApp({ NODE_ENV: PROD_ENV, ALLOWED_ORIGINS: undefined, FRONTEND_URL: FRONTEND });
+    const res = await request(app).get("/api/v1/loans").set("Origin", "https://evil.example.com");
+    expect(res.status).toBe(403);
+    expect(res.headers["access-control-allow-origin"]).toBeUndefined();
+  });
+
+  it("returns 403 for an arbitrary origin when ALLOWED_ORIGINS is set", async () => {
+    const app = loadApp({ NODE_ENV: PROD_ENV, ALLOWED_ORIGINS: FRONTEND, FRONTEND_URL: undefined });
+    const res = await request(app)
+      .options("/api/v1/loans")
+      .set("Origin", "https://evil.example.com")
+      .set("Access-Control-Request-Method", "GET");
+    expect(res.status).toBe(403);
+  });
+
+  it("returns 403 in production when no origin is configured (no permissive fallback)", async () => {
+    const app = loadApp({ NODE_ENV: PROD_ENV, ALLOWED_ORIGINS: undefined, FRONTEND_URL: undefined });
+    const res = await request(app).get("/api/v1/loans").set("Origin", "https://evil.example.com");
+    expect(res.status).toBe(403);
+  });
+
+  it("allows the configured FRONTEND_URL with credentials", async () => {
+    const app = loadApp({ NODE_ENV: PROD_ENV, ALLOWED_ORIGINS: undefined, FRONTEND_URL: FRONTEND });
+    const res = await request(app).get("/api/v1/loans").set("Origin", FRONTEND);
+    expect(res.status).toBe(200);
+    expect(res.headers["access-control-allow-origin"]).toBe(FRONTEND);
+    expect(res.headers["access-control-allow-credentials"]).toBe("true");
+  });
+
+  it("allows requests without an Origin header (server-to-server)", async () => {
+    const app = loadApp({ NODE_ENV: PROD_ENV, ALLOWED_ORIGINS: undefined, FRONTEND_URL: FRONTEND });
+    const res = await request(app).get("/api/v1/loans");
+    expect(res.status).toBe(200);
+  });
+
+  it("keeps the permissive default in development when nothing is configured", async () => {
+    const app = loadApp({ NODE_ENV: DEV_ENV, ALLOWED_ORIGINS: undefined, FRONTEND_URL: undefined });
+    const res = await request(app).get("/api/v1/loans").set("Origin", "http://localhost:3000");
+    expect(res.status).toBe(200);
+  });
+});

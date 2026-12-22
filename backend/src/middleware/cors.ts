@@ -48,38 +48,59 @@ function isAuthRoute(path: string): boolean {
   return path.startsWith("/api") && path !== "/api/health";
 }
 
+/**
+ * Decide whether a request Origin is permitted.
+ *
+ * - ALLOWED_ORIGINS (if set) takes precedence over FRONTEND_URL.
+ * - In production there is no permissive fallback: an origin must be listed.
+ * - Outside production, with nothing configured, every origin is allowed so
+ *   local development keeps working.
+ */
+export function isOriginAllowed(origin: string): boolean {
+  if (allowedOrigins) {
+    return allowedOrigins.includes("*") || allowedOrigins.includes(origin);
+  }
+  const frontendUrl = process.env.FRONTEND_URL;
+  if (frontendUrl) return origin === frontendUrl;
+  return !isProduction;
+}
+
 function resolveOrigin(
   req: Request,
 ): cors.CorsOptions["origin"] {
   const authRoute = isAuthRoute(req.path);
+  const origin = req.headers.origin;
 
-  // ALLOWED_ORIGINS takes precedence over FRONTEND_URL
-  if (allowedOrigins) {
-    if (allowedOrigins.includes("*")) {
-      return authRoute ? true : "*";
-    }
-    return (origin, cb) => {
-      if (!origin || allowedOrigins.includes(origin)) return cb(null, true);
-      cb(null, false);
-    };
-  }
+  // Wildcard is only reachable outside production (rejected at startup otherwise).
+  const wildcard =
+    allowedOrigins?.includes("*") ||
+    (!allowedOrigins && !process.env.FRONTEND_URL && !isProduction);
 
-  const frontendUrl = process.env.FRONTEND_URL;
-  return isProduction
-    ? frontendUrl || false
-    : frontendUrl || (authRoute ? true : "*");
+  if (wildcard) return authRoute ? true : "*";
+  // Echo back the (already validated) request origin; never fall back to "*".
+  return origin && isOriginAllowed(origin) ? origin : false;
 }
 
 /**
  * Express middleware that applies CORS policy.
  * Reads allowed origins from ALLOWED_ORIGINS (comma-separated) or falls back to FRONTEND_URL.
- * Wildcard "*" is rejected in production.
+ * Wildcard "*" is rejected in production. Requests carrying an Origin header
+ * that is not allowed receive 403 Forbidden.
  */
 export const corsMiddleware: RequestHandler = (
   req: Request,
   res: Response,
   next: NextFunction,
 ) => {
+  const origin = req.headers.origin;
+  // Explicitly reject requests from origins that are not on the allowlist
+  // instead of silently omitting CORS headers (#476).
+  if (origin && !isOriginAllowed(origin)) {
+    logger.warn("CORS: rejected request from disallowed origin", { origin, path: req.path });
+    res.status(403).json({ error: "Origin not allowed" });
+    return;
+  }
+
   const authRoute = isAuthRoute(req.path);
   cors({
     origin: resolveOrigin(req),
