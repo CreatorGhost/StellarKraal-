@@ -1,5 +1,6 @@
 "use client";
 import { Component, ReactNode } from "react";
+import { reportClientError } from "@/lib/errorReporting";
 
 /** True outside production — gates the collapsible error-details block. */
 const isDev = process.env.NODE_ENV !== "production";
@@ -64,6 +65,12 @@ function reportError(error: Error, info: React.ErrorInfo, section?: string) {
       // fall through to console
     }
   }
+
+  // Forward to Sentry (or equivalent) when a DSN is configured (#1728).
+  reportClientError(error, {
+    section: section ?? "root",
+    componentStack: info.componentStack,
+  });
 
   console.error("[ErrorBoundary]", payload);
 }

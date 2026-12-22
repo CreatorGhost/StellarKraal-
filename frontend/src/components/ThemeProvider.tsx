@@ -60,7 +60,7 @@ function resolveTheme(mode: ThemeMode): Theme {
  *   2. When stored as 'system' or absent, fall back to prefers-color-scheme.
  *   3. Toggle the 'dark' class on <html> accordingly.
  */
-export function ThemeScript() {
+export function ThemeScript({ nonce }: { nonce?: string } = {}) {
   const script = `
     (function() {
       try {
@@ -80,7 +80,7 @@ export function ThemeScript() {
     })();
   `;
   // biome-ignore lint: dangerouslySetInnerHTML is intentional for blocking script
-  return <script dangerouslySetInnerHTML={{ __html: script }} />;
+  return <script nonce={nonce} dangerouslySetInnerHTML={{ __html: script }} />;
 }
 
 /** Cycle order for the toggle button. */

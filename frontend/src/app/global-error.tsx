@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { colors, spacing, typography, getContrastPair } from '@/lib/design-tokens';
+import { reportClientError } from '@/lib/errorReporting';
 
 interface Props {
   error: Error & { digest?: string };
@@ -46,6 +47,7 @@ export default function GlobalError({ error, reset }: Props) {
     if (isProduction) {
       console.error('[GlobalError]', error, { referenceId });
     }
+    reportClientError(error, { section: 'global-error', referenceId });
   }, [error, isProduction, referenceId]);
 
   const contrast = getContrastPair('light');

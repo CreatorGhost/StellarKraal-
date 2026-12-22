@@ -4,6 +4,71 @@ import { RETURN_URL_PARAM, isSafeReturnUrl } from "@/lib/routeGuard";
 
 const MAINTENANCE = process.env.NEXT_PUBLIC_MAINTENANCE_MODE === "true";
 
+/**
+ * Content Security Policy — Issue #1730.
+ *
+ * A fresh per-request nonce is generated for scripts. Next.js reads the nonce
+ * from the `Content-Security-Policy` request header and applies it to the
+ * framework's own inline bootstrap scripts, so `'strict-dynamic'` can be used
+ * instead of `'unsafe-inline'`.
+ *
+ * Rollout: the policy starts in report-only mode. Set
+ * `CSP_ENFORCE=true` (see docs/security/csp.md) to switch to enforcement once
+ * the report-only violations have been reviewed.
+ */
+const CSP_ENFORCE = process.env.CSP_ENFORCE === "true";
+
+/** Origins the frontend is allowed to talk to (documented in docs/security/csp.md). */
+const CSP_CONNECT_SRC = [
+  "'self'",
+  "https://soroban-testnet.stellar.org",
+  "https://soroban.stellar.org",
+  "https://horizon-testnet.stellar.org",
+  "https://horizon.stellar.org",
+  "https://stellar.expert",
+  "https://*.stellar.org",
+];
+
+const CSP_IMG_SRC = ["'self'", "data:", "blob:", "https:"];
+
+const CSP_FONT_SRC = ["'self'", "data:", "https://fonts.gstatic.com"];
+
+const CSP_STYLE_SRC = ["'self'", "'unsafe-inline'"];
+
+/** Build the CSP header value for a given script nonce. */
+export function buildCsp(nonce: string): string {
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`,
+    `style-src ${CSP_STYLE_SRC.join(" ")}`,
+    `img-src ${CSP_IMG_SRC.join(" ")}`,
+    `font-src ${CSP_FONT_SRC.join(" ")}`,
+    `connect-src ${CSP_CONNECT_SRC.join(" ")}`,
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "object-src 'none'",
+  ].join("; ");
+}
+
+/** Generate a cryptographically random nonce (edge + node compatible). */
+function generateNonce(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
+/** Attach the CSP header (report-only until CSP_ENFORCE is set) to a response. */
+function withCsp(response: NextResponse, nonce: string): NextResponse {
+  const header = CSP_ENFORCE
+    ? "Content-Security-Policy"
+    : "Content-Security-Policy-Report-Only";
+  response.headers.set(header, buildCsp(nonce));
+  return response;
+}
+
 /** Routes that require an admin session cookie / JWT claim. */
 const ADMIN_ONLY_PATHS = ["/docs/colors"];
 
@@ -71,6 +136,7 @@ function redirectHomeWithReturnUrl(request: NextRequest): NextResponse {
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  const nonce = generateNonce();
 
   // Allow the maintenance page itself and static assets through
   if (
@@ -79,25 +145,37 @@ export function middleware(request: NextRequest) {
     !pathname.startsWith("/_next") &&
     !pathname.startsWith("/favicon")
   ) {
-    return NextResponse.redirect(new URL("/maintenance", request.url));
+    return withCsp(
+      NextResponse.redirect(new URL("/maintenance", request.url)),
+      nonce
+    );
   }
 
   // Issue #1208 / #1500: redirect unauthenticated users away from protected
   // routes, recording where they were headed via `returnUrl`.
   if (PROTECTED_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"))) {
     if (!isAuthenticated(request)) {
-      return redirectHomeWithReturnUrl(request);
+      return withCsp(redirectHomeWithReturnUrl(request), nonce);
     }
   }
 
   // Restrict admin-only pages (#784)
   if (ADMIN_ONLY_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"))) {
     if (!isAdminRequest(request)) {
-      return redirectHomeWithReturnUrl(request);
+      return withCsp(redirectHomeWithReturnUrl(request), nonce);
     }
   }
 
-  return NextResponse.next();
+  // Issue #1730: expose the nonce to the render pass via the request headers
+  // so Next.js can stamp it onto its own inline scripts.
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-nonce", nonce);
+  requestHeaders.set("Content-Security-Policy", buildCsp(nonce));
+
+  return withCsp(
+    NextResponse.next({ request: { headers: requestHeaders } }),
+    nonce
+  );
 }
 
 export const config = {

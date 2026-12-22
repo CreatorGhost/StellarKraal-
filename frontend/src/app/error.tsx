@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
+import { reportClientError } from "@/lib/errorReporting";
 
 interface Props {
   error: Error & { digest?: string };
@@ -31,6 +32,7 @@ export default function RouteError({ error, reset }: Props) {
     if (process.env.NODE_ENV === "production") {
       console.error("[RouteError]", error, { referenceId });
     }
+    reportClientError(error, { section: "route-error", referenceId });
   }, [error, referenceId]);
 
   return (
