@@ -57,6 +57,10 @@ jobs:
         working-directory: contracts/stellarkraal
         run: cargo +nightly fuzz run liquidation -- -max_total_time=60
 
+      - name: Fuzz repay_sequence (60s)
+        working-directory: contracts/stellarkraal
+        run: cargo +nightly fuzz run repay_sequence -- -max_total_time=60
+
       - name: Upload crash artifacts
         if: failure()
         uses: actions/upload-artifact@v4

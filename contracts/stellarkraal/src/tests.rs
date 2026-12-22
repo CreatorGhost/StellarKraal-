@@ -2068,6 +2068,38 @@ proptest! {
         assert_eq!(loan.total_collateral_value, val);
         assert_eq!(loan.outstanding, loan.principal);
     }
+
+    // ── health factor monotonicity (issue #1647) ──────────────────────
+
+    #[test]
+    fn prop_health_factor_decreases_as_debt_rises(
+        collateral in 1..1_000_000i128,
+        debt_a in 1..1_000_000i128,
+        debt_delta in 1..1_000_000i128,
+        threshold_bps in 1..10_000u32,
+    ) {
+        let debt_b = debt_a + debt_delta;
+        let hf_a = compute_health_factor(collateral, threshold_bps, debt_a);
+        let hf_b = compute_health_factor(collateral, threshold_bps, debt_b);
+        if let (Some(a), Some(b)) = (hf_a, hf_b) {
+            prop_assert!(b <= a, "hf must not rise as debt rises: {} -> {}", a, b);
+        }
+    }
+
+    #[test]
+    fn prop_health_factor_increases_as_collateral_rises(
+        collateral_a in 1..1_000_000i128,
+        collateral_delta in 1..1_000_000i128,
+        debt in 1..1_000_000i128,
+        threshold_bps in 1..10_000u32,
+    ) {
+        let collateral_b = collateral_a + collateral_delta;
+        let hf_a = compute_health_factor(collateral_a, threshold_bps, debt);
+        let hf_b = compute_health_factor(collateral_b, threshold_bps, debt);
+        if let (Some(a), Some(b)) = (hf_a, hf_b) {
+            prop_assert!(b >= a, "hf must not fall as collateral rises: {} -> {}", a, b);
+        }
+    }
 }
 
 // ── get_loan_count tests (issue #657) ───────────────────────────────────

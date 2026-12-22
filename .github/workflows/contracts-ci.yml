@@ -75,6 +75,14 @@ jobs:
           cargo test --manifest-path contracts/stellarkraal/Cargo.toml
           echo "stellarkraal contract tests passed"
 
+      - name: Run health factor monotonicity proptests (issue #1647)
+        run: |
+          cargo test --manifest-path contracts/stellarkraal/Cargo.toml \
+            prop_health_factor_decreases_as_debt_rises
+          cargo test --manifest-path contracts/stellarkraal/Cargo.toml \
+            prop_health_factor_increases_as_collateral_rises
+          echo "health factor monotonicity proptests passed"
+
       - name: Run Soroban contract tests (lottery)
         run: |
           cargo test --manifest-path contracts/lottery/Cargo.toml

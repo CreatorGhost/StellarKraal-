@@ -1,5 +1,6 @@
 target
 corpus
+!corpus/repay_sequence
 artifacts
 coverage
 Cargo.lock

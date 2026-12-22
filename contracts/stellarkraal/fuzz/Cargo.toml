@@ -19,4 +19,11 @@ test = false
 doc = false
 bench = false
 
+[[bin]]
+name = "repay_sequence"
+path = "fuzz_targets/repay_sequence.rs"
+test = false
+doc = false
+bench = false
+
 [workspace]
