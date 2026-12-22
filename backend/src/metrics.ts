@@ -73,6 +73,19 @@ export const dbPoolWaitMs = new Histogram({
   registers: [registry],
 });
 
+// ── Data Retention Metrics ────────────────────────────────────────────────────
+
+/**
+ * Total number of expired rows purged by the data retention job.
+ * Labels: table (audit_log, loan_pause_log, …)
+ */
+export const dataRetentionRowsPurgedTotal = new Counter({
+  name: "data_retention_rows_purged_total",
+  help: "Total number of expired rows purged by the data retention job",
+  labelNames: ["table"] as const,
+  registers: [registry],
+});
+
 // ── Loan Lifecycle Metrics ────────────────────────────────────────────────────
 
 /**

@@ -7,6 +7,7 @@
  * In production, replace with actual database queries.
  */
 import { logLoanStateTransition } from '../loanStateMachine';
+import { encryptProfilePii, decryptProfilePii } from '../utils/piiEncryption';
 
 export interface AppraisalEntry {
   date: string;
@@ -899,6 +900,10 @@ export type UserRole = 'borrower' | 'admin';
 export interface UserProfile {
   walletAddress: string;
   displayName?: string;
+  /** Contact phone number. Encrypted at rest (issue #1690). */
+  phone?: string;
+  /** Government-issued national ID. Encrypted at rest (issue #1690). */
+  nationalId?: string;
   /** Access-control role. Defaults to 'borrower' for new profiles. */
   role: UserRole;
   notificationPreferences?: {
@@ -919,7 +924,8 @@ const profileTable: Map<string, UserProfile> = new Map();
  * @returns The {@link UserProfile} or `undefined` if not found.
  */
 export function getProfile(walletAddress: string): UserProfile | undefined {
-  return profileTable.get(walletAddress);
+  const stored = profileTable.get(walletAddress);
+  return stored ? decryptProfilePii(stored) : undefined;
 }
 
 /**
@@ -941,8 +947,8 @@ export function updateProfile(
       ...updates,
       updatedAt: now,
     };
-    profileTable.set(walletAddress, updated);
-    return updated;
+    profileTable.set(walletAddress, encryptProfilePii(updated));
+    return decryptProfilePii(updated);
   }
 
   const profile: UserProfile = {
@@ -952,8 +958,25 @@ export function updateProfile(
     updatedAt: now,
     ...updates,
   };
-  profileTable.set(walletAddress, profile);
-  return profile;
+  profileTable.set(walletAddress, encryptProfilePii(profile));
+  return decryptProfilePii(profile);
+}
+
+/**
+ * Encrypt any plaintext PII fields on existing profile rows in place.
+ * Idempotent: rows whose PII fields are already ciphertext are left untouched.
+ * @returns The number of profile rows that were migrated.
+ */
+export function migrateProfilePii(): number {
+  let migrated = 0;
+  for (const [walletAddress, stored] of profileTable.entries()) {
+    const encrypted = encryptProfilePii(stored);
+    if (encrypted.phone !== stored.phone || encrypted.nationalId !== stored.nationalId) {
+      profileTable.set(walletAddress, encrypted);
+      migrated += 1;
+    }
+  }
+  return migrated;
 }
 
 /**

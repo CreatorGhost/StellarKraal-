@@ -102,6 +102,7 @@ import {
   evaluateHealthFactors,
 } from './jobs/healthFactorJob';
 import { scheduleRepaymentReminderJob } from './jobs/repaymentReminderJob';
+import { scheduleDataRetentionJob } from './jobs/dataRetentionJob';
 import { compressionMiddleware } from './middleware/compression';
 import { sanitizeInput } from './middleware/sanitize';
 import { apiKeyRouter } from './middleware/apiKey';
@@ -2487,6 +2488,7 @@ app.use((err: Error, req: Request, res: Response, next: NextFunction) => {
 
 const healthFactorTask = scheduleHealthFactorJob();
 scheduleRepaymentReminderJob();
+scheduleDataRetentionJob();
 
 // ── Graceful Shutdown ─────────────────────────────────────────────────────────
 

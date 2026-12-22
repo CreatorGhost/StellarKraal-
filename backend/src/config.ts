@@ -131,6 +131,14 @@ const envSchema = z.object({
   AUDIT_REDACT_FIELDS: z.string().optional(),
   // Log level for the application logger
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
+  // Data retention: per-table retention periods in days, comma-separated
+  // `table:days` pairs (e.g. "audit_log:365,loan_pause_log:180").
+  DATA_RETENTION_DAYS: z.string().optional(),
+  // Default retention period in days for tables without an explicit entry.
+  DATA_RETENTION_DEFAULT_DAYS: z
+    .string()
+    .regex(/^\d+$/, 'DATA_RETENTION_DEFAULT_DAYS must be a number')
+    .default('365'),
   // Log rotation: maximum number of log files to keep (7-day retention = 7 files for daily rotation)
   LOG_MAX_FILES: z.string().regex(/^\d+$/, 'LOG_MAX_FILES must be a number').default('7'),
   // Log rotation: maximum size of a single log file before rotation (e.g., "10m")
